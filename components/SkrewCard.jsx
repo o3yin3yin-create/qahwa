@@ -420,11 +420,11 @@ export default function SkrewCard({
             : 'text-2xl';
     const dotSize = size === 'xs' ? 'w-1 h-1' : 'w-1.5 h-1.5';
 
-    // Green cards (-1 and Screwdriver 0) — pure shape, NO text
+    // Green cards (-1 and Screwdriver 0) — pure flat shape, NO text, NO glow
     if (card.tier === 'green' || card.tier === 'greenIcon') {
       return (
         <div
-          className="w-full h-full bg-[#041108] text-[#22c55e] border-[1.5px] border-[#22c55e] p-[4px] sm:p-[5px] flex shadow-[0_6px_22px_rgba(34,197,94,0.16)]"
+          className="w-full h-full bg-[#041108] text-[#22c55e] border-[1.5px] border-[#22c55e]/90 p-[4px] sm:p-[5px] flex"
           style={{ borderRadius: 'inherit', fontFamily: 'var(--font-changa), sans-serif' }}
         >
           <div className="relative overflow-hidden w-full h-full rounded-[7px] sm:rounded-[9px] border border-[#22c55e]/32 p-1.5 flex flex-col justify-between">
@@ -453,16 +453,16 @@ export default function SkrewCard({
       );
     }
 
-    // Red heavy cards (+20 and Red Screw 25) — pure shape, NO text
+    // Red heavy cards (+20 and Red Screw 25) — pure flat shape, NO text, NO glow
     if (card.tier === 'red' || card.tier === 'redIcon') {
       return (
         <div
-          className="w-full h-full bg-[#120404] text-[#ef4444] border-[1.5px] border-[#ef4444] p-[4px] sm:p-[5px] flex shadow-[0_6px_22px_rgba(239,68,68,0.18)]"
+          className="w-full h-full bg-[#120404] text-[#ef4444] border-[1.5px] border-[#ef4444]/90 p-[4px] sm:p-[5px] flex"
           style={{
             borderRadius: 'inherit',
             fontFamily: 'var(--font-changa), sans-serif',
             backgroundImage:
-              'repeating-linear-gradient(-45deg, rgba(239,68,68,0.22) 0px, rgba(239,68,68,0.22) 2px, transparent 2px, transparent 7px)',
+              'repeating-linear-gradient(-45deg, rgba(239,68,68,0.18) 0px, rgba(239,68,68,0.18) 2px, transparent 2px, transparent 7px)',
           }}
         >
           <div className="relative overflow-hidden w-full h-full rounded-[7px] sm:rounded-[9px] bg-[#0c0303] border border-[#ef4444]/42 p-1.5 flex flex-col justify-between">
@@ -583,23 +583,18 @@ export default function SkrewCard({
         type="button"
         onClick={onClick || undefined}
         disabled={!isInteractive}
-        className={`w-full h-full block transition-all duration-200 focus:outline-none ${
+        className={`w-full h-full block transition-transform duration-150 focus:outline-none ${
           isInteractive ? 'cursor-pointer active:scale-95' : 'cursor-default'
         } ${
           selected
-            ? '-translate-y-1.5 ring-2 ring-offset-2 ring-offset-black z-10'
+            ? '-translate-y-2 ring-1 ring-offset-2 ring-offset-black z-10'
             : highlight
-              ? 'ring-1 hover:-translate-y-1'
+              ? 'hover:-translate-y-1'
               : ''
         }`}
         style={{
           borderRadius: 'inherit',
-          ...(selected || highlight
-            ? {
-                '--tw-ring-color': t.accent,
-                boxShadow: highlight && !selected ? `0 0 18px ${t.accentSoft}` : undefined,
-              }
-            : {}),
+          ...(selected ? { '--tw-ring-color': t.accent } : {}),
         }}
       >
         {renderFace()}

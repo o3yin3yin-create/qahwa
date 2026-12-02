@@ -268,7 +268,7 @@ function FlyingCardGhost({ flight, theme }) {
 export default function SkrewModal({
   open,
   onClose,
-  lang = 'ar',
+  lang = 'en',
   isSignedIn = false,
   friends = [],
   initialRoomId = null,
@@ -282,7 +282,7 @@ export default function SkrewModal({
   const [totalRounds, setTotalRounds] = useState(5);
 
   // Bot mode state (strictly 1v1)
-  const [B, setB] = useState(() => createBotRound(null, 1, 5, true, 'classic'));
+  const [B, setB] = useState(() => createBotRound(null, 1, 5, false, 'classic'));
   const bRef = useRef(B);
   useEffect(() => {
     bRef.current = B;
@@ -542,6 +542,13 @@ export default function SkrewModal({
           runCardFlights({
             hideKeys: [slotKey],
             items: [{ fromKey: slotKey, toKey: 'discard', card: anim.card, faceUp: true, size: 'sm', endRot: -6 }],
+            onLand: () => setOnlineState(st),
+          });
+          return;
+        }
+        if (anim.type === 'discard_to_player') {
+          runCardFlights({
+            items: [{ fromKey: 'discard', toKey: `pod:${anim.actorId}`, card: anim.card, faceUp: true, size: 'sm' }],
             onLand: () => setOnlineState(st),
           });
           return;
@@ -1377,8 +1384,8 @@ export default function SkrewModal({
       return;
     }
 
-    // 1. Basra matching throw (including Red 25 burning Green 0!)
-    if (basraThrowMode && view.status === 'playing' && !view.discardMatchLocked) {
+    // 1. Basra matching throw (Option 3 of YOUR turn: ends turn! Right = -1 card, Wrong = take BOTH cards off table!)
+    if (basraThrowMode && view.isMyTurn && view.subPhase === 'choose' && !view.discardMatchLocked) {
       setBasraThrowMode(false);
       if (mode === 'online') {
         runCardFlights({
@@ -1397,18 +1404,17 @@ export default function SkrewModal({
       if (canBasraMatch(hand[slotIndex], top)) {
         const removed = hand.splice(slotIndex, 1)[0];
         const burned = removed.matchKey === '25' && top.matchKey === '0';
-        const nextBase = {
+        const nextState = advanceBotTurn({
           ...prev,
           hands: { ...prev.hands, me: hand },
           discard: [...prev.discard, { ...removed, exposed: false }],
           discardMatchLocked: true,
-        };
-        const nextState = hand.length === 0 ? finalizeBotRound(nextBase, 'empty') : nextBase;
+        });
         triggerFeedback([30, 30, 50], 'capture');
         showNote(
           burned
             ? isAr ? 'حرقت السكرو الأخضر بالأحمر! -1 كارت' : 'Red burned Green! -1 card'
-            : isAr ? 'بصرة صح! -1 كارت' : 'Match! -1 card'
+            : isAr ? 'بصرة صح! -1 كارت' : 'Basra match! -1 card'
         );
         runCardFlights({
           hideKeys: [myKey],
@@ -1416,16 +1422,20 @@ export default function SkrewModal({
           onLand: () => setB(nextState),
         });
       } else {
-        const { card: pen, deck: nd, discard: ndisc } = drawFromBotDeck(prev.deck, prev.discard);
-        if (pen) {
-          if ((prev.exposedPlayers || []).includes('me')) pen.exposed = true;
-          hand.push(pen);
-        }
-        const nextState = { ...prev, deck: nd, discard: ndisc, hands: { ...prev.hands, me: hand } };
+        // Wrong Basra: keep your card AND scoop the top discard card off the table into your hand, then end turn!
+        const nextDiscard = prev.discard.slice(0, -1);
+        const meExposed = (prev.exposedPlayers || []).includes('me');
+        hand.push({ ...top, exposed: meExposed });
+        const nextState = advanceBotTurn({
+          ...prev,
+          discard: nextDiscard,
+          hands: { ...prev.hands, me: hand },
+          discardMatchLocked: true,
+        });
         triggerFeedback(40, 'lose');
-        showNote(isAr ? 'غلط! +1 كارت عقوبة' : 'Wrong match · +1 penalty');
+        showNote(isAr ? 'بصرة غلط! خدت الورقتين' : 'Wrong match · Took both cards');
         runCardFlights({
-          items: [{ fromKey: 'deck', toKey: myKey, faceUp: false, size: 'md' }],
+          items: [{ fromKey: 'discard', toKey: myKey, card: top, faceUp: true, size: 'md' }],
           onLand: () => setB(nextState),
         });
       }
@@ -2369,11 +2379,10 @@ export default function SkrewModal({
               setVariant(vid);
               triggerFeedback(8, 'tap');
             }}
-            className="rounded-2xl p-3 border text-start transition-all cursor-pointer flex flex-col gap-1"
+            className="rounded-2xl p-3 border text-start transition-colors cursor-pointer flex flex-col gap-1"
             style={{
-              background: sel ? `radial-gradient(circle at 50% 0%, ${th.glow}, ${th.cardBg} 85%)` : 'rgba(255,255,255,0.03)',
+              background: sel ? th.cardBg : 'rgba(255,255,255,0.02)',
               borderColor: sel ? th.accent : 'rgba(255,255,255,0.12)',
-              boxShadow: sel ? `0 0 18px ${th.glow}` : undefined,
             }}
           >
             <div className="flex items-center gap-1.5">
@@ -2393,19 +2402,13 @@ export default function SkrewModal({
 
   return (
     <div
-      className="q-modal transition-all duration-500"
+      className="q-modal transition-colors duration-300"
       role="dialog"
       aria-modal="true"
       aria-label="Skrew"
       style={{
         fontFamily: 'var(--font-changa), -apple-system, sans-serif',
         backgroundColor: activeTheme.surface,
-        backgroundImage: `radial-gradient(circle at 50% 0%, ${activeTheme.glow}, transparent 72%)`,
-        boxShadow: turnPulse
-          ? `inset 0 -80px 90px -42px ${activeTheme.accentSoft}, inset 0 0 0 1.5px ${activeTheme.accentSoft}`
-          : isActiveTurnNow
-            ? `inset 0 -44px 60px -42px ${activeTheme.accentFaint}`
-            : undefined,
       }}
     >
       {/* Physical Flying Cards Layer */}
@@ -3194,13 +3197,11 @@ export default function SkrewModal({
                 </button>
               )}
 
-              {view.status === 'playing' &&
+              {view.isMyTurn &&
+                view.subPhase === 'choose' &&
                 !isAnimating &&
                 !view.discardMatchLocked &&
-                view.topDiscard &&
-                view.subPhase !== 'action' &&
-                view.subPhase !== 'reveal_wait' &&
-                view.subPhase !== 'boom_discard' && (
+                view.topDiscard && (
                   <button
                     type="button"
                     onClick={() => {
@@ -3259,7 +3260,6 @@ export default function SkrewModal({
             style={{
               background: activeTheme.cardBg,
               borderColor: activeTheme.accent,
-              boxShadow: `0 18px 50px ${activeTheme.glow}`,
             }}
             onClick={(e) => {
               e.stopPropagation();

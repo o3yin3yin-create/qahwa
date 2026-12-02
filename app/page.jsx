@@ -115,7 +115,7 @@ const GAME_NAMES = {
 };
 
 export default function QahwaHomePage() {
-  const [lang, setLang] = useState('ar');
+  const [lang, setLang] = useState('en');
   const [activeGame, setActiveGame] = useState(null);
   const [launchRoomId, setLaunchRoomId] = useState(null);
   const [launchJoinCode, setLaunchJoinCode] = useState(null);
