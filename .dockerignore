@@ -1,8 +1,0 @@
-node_modules
-.next
-out
-.git
-data
-.DS_Store
-*.log
-.env*
