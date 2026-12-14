@@ -269,7 +269,7 @@ export default function QahwaHomePage() {
   return (
     <main
       dir={isAr ? 'rtl' : 'ltr'}
-      className="min-h-dvh bg-black text-white flex flex-col items-center justify-center px-5 py-10"
+      className="min-h-dvh bg-black text-white flex flex-col items-center justify-center px-5 pt-[max(2.5rem,calc(env(safe-area-inset-top)+1rem))] pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1rem))]"
     >
       <div className="w-full max-w-[400px] flex flex-col gap-9">
         {/* Whisper-quiet top bar */}

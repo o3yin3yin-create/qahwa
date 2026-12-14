@@ -16,6 +16,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
+  min-height: 100%;
   margin: 0;
   padding: 0;
 }
@@ -37,8 +38,10 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
-  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
 .q-icon-btn {

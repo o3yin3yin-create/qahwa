@@ -2257,8 +2257,10 @@ export default function DominoesModal({
           -webkit-user-select: none;
           touch-action: manipulation;
           -webkit-font-smoothing: antialiased;
-          padding-top: calc(env(safe-area-inset-top, 0px) + 18px);
+          padding-top: max(14px, env(safe-area-inset-top, 0px));
           padding-bottom: env(safe-area-inset-bottom, 0px);
+          padding-left: env(safe-area-inset-left, 0px);
+          padding-right: env(safe-area-inset-right, 0px);
         }
         .d2-root * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         #d2-top {
@@ -2740,7 +2742,7 @@ export default function DominoesModal({
           transition: box-shadow 0.45s ease;
         }
         .d2-root.d2-turn-pulse {
-          box-shadow: inset 0 -72px 84px -42px rgba(255, 255, 255, 0.32), inset 0 0 0 1.5px rgba(255, 255, 255, 0.28);
+          box-shadow: inset 0 -54px 64px -42px rgba(255, 255, 255, 0.24);
         }
         .d2-mine {
           transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
