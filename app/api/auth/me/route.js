@@ -1,4 +1,4 @@
-import { dismissInvite, getFriendshipsForUser, getInvitesForUser } from '@/lib/db';
+import { dismissInvite, flushDb, getFriendshipsForUser, getInvitesForUser } from '@/lib/db';
 import { getAuthUser, jsonResponse } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +25,7 @@ export async function POST(req) {
   const body = await req.json().catch(() => ({}));
   if (body?.action === 'dismiss_invite' && body?.inviteId) {
     dismissInvite(user.id, body.inviteId);
+    await flushDb();
     return jsonResponse({ ok: true });
   }
   return jsonResponse({ error: 'unknown_action' }, 400);

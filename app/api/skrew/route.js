@@ -4,10 +4,13 @@ import {
   createSkrewRoom,
   getSkrewRoom,
   handleSkrewAction,
+  hydrateSkrewByCode,
+  hydrateSkrewRoom,
   isSkrewParticipant,
   joinSkrewByCode,
   joinSkrewById,
   leaveSkrewRoom,
+  persistSkrewRoom,
   sanitizeSkrewRoom,
   startSkrewRoom,
 } from '@/lib/skrewBus';
@@ -40,6 +43,7 @@ export async function GET(req) {
   const { searchParams } = new URL(req.url);
   const roomId = searchParams.get('roomId');
   if (!roomId) return jsonResponse({ error: 'missing_room_id' }, 400);
+  await hydrateSkrewRoom(roomId);
   const room = getSkrewRoom(roomId);
   if (!room || !isSkrewParticipant(room, actor.id)) {
     return jsonResponse({ error: 'room_not_found' }, 404);
@@ -65,34 +69,45 @@ export async function POST(req) {
         variant: body?.variant || 'classic',
         invitedFriends,
       });
+      await persistSkrewRoom(res.room, { syncUserDb: invitedFriends.length > 0 });
       return jsonResponse({ state: sanitizeSkrewRoom(res.room, actor.id) });
     }
 
     if (action === 'join_code') {
+      await hydrateSkrewByCode(body?.code);
       const res = joinSkrewByCode(body?.code, actor);
       if (res.error) return jsonResponse({ error: res.error }, res.error === 'invalid_code' ? 404 : 400);
+      await persistSkrewRoom(res.room);
       return jsonResponse({ state: sanitizeSkrewRoom(res.room, actor.id) });
     }
 
     if (action === 'join_id') {
+      await hydrateSkrewRoom(body?.roomId);
       const res = joinSkrewById(body?.roomId, actor);
       if (res.error) return jsonResponse({ error: res.error }, res.error === 'room_not_found' ? 404 : 400);
+      await persistSkrewRoom(res.room);
       return jsonResponse({ state: sanitizeSkrewRoom(res.room, actor.id) });
     }
 
     if (action === 'start') {
+      await hydrateSkrewRoom(body?.roomId);
       const res = startSkrewRoom(body?.roomId, actor.id);
       if (res.error) return jsonResponse({ error: res.error }, 400);
+      await persistSkrewRoom(res.room);
       return jsonResponse({ state: sanitizeSkrewRoom(res.room, actor.id) });
     }
 
     if (action === 'leave') {
-      leaveSkrewRoom(body?.roomId, actor.id);
+      await hydrateSkrewRoom(body?.roomId);
+      const leftRoom = leaveSkrewRoom(body?.roomId, actor.id);
+      if (leftRoom) await persistSkrewRoom(leftRoom);
       return jsonResponse({ ok: true });
     }
 
+    await hydrateSkrewRoom(body?.roomId);
     const res = handleSkrewAction(body?.roomId, actor.id, body);
     if (res.error) return jsonResponse({ error: res.error }, 400);
+    await persistSkrewRoom(res.room);
     return jsonResponse({ state: sanitizeSkrewRoom(res.room, actor.id) });
   } catch (err) {
     console.error('[Skrew API Error]:', err);

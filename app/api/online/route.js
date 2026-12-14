@@ -4,11 +4,14 @@ import {
   applyOnlineMove,
   createOnlineRoom,
   getOnlineRoom,
+  hydrateOnlineByCode,
+  hydrateOnlineRoom,
   isOnlineParticipant,
   joinOnlineRoomByCode,
   joinOnlineRoomById,
   leaveOnlineRoom,
-  lookupRoomCode,
+  lookupRoomCodeAsync,
+  persistOnlineRoom,
   rematchOnlineRoom,
   sanitizeOnlineRoom,
 } from '@/lib/gameBus';
@@ -41,7 +44,7 @@ export async function GET(req) {
   const { searchParams } = new URL(req.url);
   const lookup = searchParams.get('lookupCode');
   if (lookup) {
-    const found = lookupRoomCode(lookup);
+    const found = await lookupRoomCodeAsync(lookup);
     if (!found) return jsonResponse({ error: 'invalid_code' }, 404);
     return jsonResponse(found);
   }
@@ -52,6 +55,7 @@ export async function GET(req) {
   const roomId = searchParams.get('roomId');
   if (!roomId) return jsonResponse({ error: 'missing_room_id' }, 400);
 
+  await hydrateOnlineRoom(roomId);
   const room = getOnlineRoom(roomId);
   if (!room || !isOnlineParticipant(room, actor.id)) {
     return jsonResponse({ error: 'room_not_found' }, 404);
@@ -82,35 +86,46 @@ export async function POST(req) {
         targetFriend,
       });
       if (res.error) return jsonResponse({ error: res.error }, 400);
+      await persistOnlineRoom(res.room, { syncUserDb: Boolean(targetFriend) });
       return jsonResponse({ room: sanitizeOnlineRoom(res.room, actor.id) });
     }
 
     if (action === 'join_code') {
+      await hydrateOnlineByCode(body?.code);
       const res = joinOnlineRoomByCode(body?.code, actor, body?.gameType || null);
       if (res.error) return jsonResponse({ error: res.error }, res.error === 'invalid_code' ? 404 : 400);
+      await persistOnlineRoom(res.room);
       return jsonResponse({ room: sanitizeOnlineRoom(res.room, actor.id) });
     }
 
     if (action === 'join_id') {
+      await hydrateOnlineRoom(body?.roomId);
       const res = joinOnlineRoomById(body?.roomId, actor);
       if (res.error) return jsonResponse({ error: res.error }, res.error === 'room_not_found' ? 404 : 400);
+      await persistOnlineRoom(res.room);
       return jsonResponse({ room: sanitizeOnlineRoom(res.room, actor.id) });
     }
 
     if (action === 'move') {
+      await hydrateOnlineRoom(body?.roomId);
       const res = applyOnlineMove(body?.roomId, actor.id, body);
       if (res.error) return jsonResponse({ error: res.error }, 400);
+      await persistOnlineRoom(res.room);
       return jsonResponse({ room: sanitizeOnlineRoom(res.room, actor.id) });
     }
 
     if (action === 'rematch') {
+      await hydrateOnlineRoom(body?.roomId);
       const res = rematchOnlineRoom(body?.roomId, actor.id, body);
       if (res.error) return jsonResponse({ error: res.error }, 400);
+      await persistOnlineRoom(res.room);
       return jsonResponse({ room: sanitizeOnlineRoom(res.room, actor.id) });
     }
 
     if (action === 'leave') {
-      leaveOnlineRoom(body?.roomId, actor.id);
+      await hydrateOnlineRoom(body?.roomId);
+      const leftRoom = leaveOnlineRoom(body?.roomId, actor.id);
+      if (leftRoom) await persistOnlineRoom(leftRoom);
       return jsonResponse({ ok: true });
     }
 
