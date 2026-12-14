@@ -118,6 +118,7 @@ export default function XoModal({
   const [turn, setTurn] = useState('X');
   const [scores, setScores] = useState({ X: 0, O: 0 });
   const [result, setResult] = useState(null);
+  const [confirmExit, setConfirmExit] = useState(null); // null | 'back' | 'close'
 
   const botTimerRef = useRef(null);
   const lastVersionRef = useRef(0);
@@ -155,6 +156,7 @@ export default function XoModal({
     if (!open) {
       if (botTimerRef.current) clearTimeout(botTimerRef.current);
       lastVersionRef.current = 0;
+      setConfirmExit(null);
       setScreen('menu');
     } else if (initialRoomId || initialJoinCode) {
       setMode('online');
@@ -233,6 +235,36 @@ export default function XoModal({
   if (!open) return null;
 
   const oppName = mode === 'online' ? online.room?.opponent?.name || (isAr ? 'الخصم' : 'Opponent') : isAr ? 'البوت' : 'Bot';
+  const hasMatchProgress =
+    screen === 'game' &&
+    (xQueue.length > 0 ||
+      oQueue.length > 0 ||
+      scores.X > 0 ||
+      scores.O > 0 ||
+      (mode === 'online' && online.room?.status === 'playing'));
+
+  const diffLabel =
+    difficulty === 'easy'
+      ? isAr
+        ? 'سهل'
+        : 'Easy'
+      : difficulty === 'medium'
+        ? isAr
+          ? 'متوسط'
+          : 'Medium'
+        : isAr
+          ? 'صعب'
+          : 'Hard';
+
+  const requestExit = (target) => {
+    if (hasMatchProgress) {
+      setConfirmExit(target);
+      return;
+    }
+    if (mode === 'online') online.leaveRoom();
+    if (target === 'close') onClose();
+    else setScreen('menu');
+  };
 
   const variantSeg = (
     <div className="q-seg w-full">
@@ -261,10 +293,7 @@ export default function XoModal({
           <button
             type="button"
             className="q-icon-btn"
-            onClick={() => {
-              if (mode === 'online') online.leaveRoom();
-              setScreen('menu');
-            }}
+            onClick={() => requestExit('back')}
             aria-label="Back"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -284,16 +313,19 @@ export default function XoModal({
                 <span className="opacity-70">{isAr ? 'لا نهائي' : 'Infinity'}</span>
               </>
             )}
+            {mode === 'bot' && (
+              <>
+                <span className="mx-2 opacity-35">·</span>
+                <span className="opacity-70">{diffLabel}</span>
+              </>
+            )}
           </div>
         )}
 
         <button
           type="button"
           className="q-icon-btn"
-          onClick={() => {
-            if (mode === 'online') online.leaveRoom();
-            onClose();
-          }}
+          onClick={() => requestExit('close')}
           aria-label="Close XO"
         >
           <X className="w-4 h-4" />
@@ -312,6 +344,29 @@ export default function XoModal({
             </div>
 
             {variantSeg}
+
+            <div className="q-seg !grid-cols-3 w-full" role="group" aria-label="Bot difficulty">
+              {['easy', 'medium', 'hard'].map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setDifficulty(lvl)}
+                  className={`q-seg-btn ${difficulty === lvl ? 'active' : ''}`}
+                >
+                  {lvl === 'easy'
+                    ? isAr
+                      ? 'سهل'
+                      : 'Easy'
+                    : lvl === 'medium'
+                      ? isAr
+                        ? 'متوسط'
+                        : 'Medium'
+                      : isAr
+                        ? 'صعب'
+                        : 'Hard'}
+                </button>
+              ))}
+            </div>
 
             <button
               type="button"
@@ -376,23 +431,6 @@ export default function XoModal({
       {/* Active Board */}
       {screen === 'game' && (
         <div className="flex-1 flex flex-col items-center justify-center gap-7 px-5 pb-6">
-          {mode === 'bot' && (
-            <div className="flex items-center gap-1.5">
-              {['easy', 'medium', 'hard'].map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => { setDifficulty(lvl); resetBotRound(false); }}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold border cursor-pointer transition-colors ${
-                    difficulty === lvl ? 'bg-white text-black border-white' : 'bg-transparent text-white/50 border-white/15'
-                  }`}
-                >
-                  {lvl === 'easy' ? (isAr ? 'سهل' : 'Easy') : lvl === 'medium' ? (isAr ? 'متوسط' : 'Medium') : isAr ? 'صعب' : 'Hard'}
-                </button>
-              ))}
-            </div>
-          )}
-
           <div dir="ltr" className="w-full max-w-[310px] aspect-square grid grid-cols-3 grid-rows-3 gap-2.5">
             {board.map((cell, idx) => {
               const isWinCell = result?.line?.includes(idx);
@@ -462,6 +500,72 @@ export default function XoModal({
                 <span>{isAr ? 'دور جديد' : 'Next Round'}</span>
               </button>
             ) : null}
+          </div>
+        </div>
+      )}
+      {/* Leave Match Confirmation Sheet */}
+      {confirmExit && (
+        <div
+          className="fixed inset-0 z-[20050] bg-black/80 flex items-center justify-center p-6"
+          onClick={() => setConfirmExit(null)}
+        >
+          <div
+            className="w-full max-w-xs rounded-3xl bg-[#0e0e0e] border border-white/15 p-5 flex flex-col gap-2.5 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-sm font-semibold text-white">
+              {isAr ? 'الخروج من الماتش؟' : 'Leave match?'}
+            </div>
+            <p className="text-xs text-white/45 mb-1">
+              {isAr
+                ? 'لو خرجت دلوقتي النتيجة واللوحة الحالية هتتصفّر.'
+                : 'Leaving now will reset the current board and score.'}
+            </p>
+            {confirmExit === 'close' ? (
+              <>
+                <button
+                  type="button"
+                  className="q-pill-btn !h-10 !text-sm"
+                  onClick={() => {
+                    setConfirmExit(null);
+                    if (mode === 'online') online.leaveRoom();
+                    onClose();
+                  }}
+                >
+                  {isAr ? 'خروج من اللعبة' : 'Exit Game'}
+                </button>
+                <button
+                  type="button"
+                  className="q-pill-btn ghost !h-10 !text-sm"
+                  onClick={() => {
+                    setConfirmExit(null);
+                    if (mode === 'online') online.leaveRoom();
+                    setScreen('menu');
+                  }}
+                >
+                  {isAr ? 'الرجوع للقائمة' : 'Back to Menu'}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="q-pill-btn !h-10 !text-sm"
+                onClick={() => {
+                  setConfirmExit(null);
+                  if (mode === 'online') online.leaveRoom();
+                  setScreen('menu');
+                }}
+              >
+                {isAr ? 'الرجوع للقائمة' : 'Back to Menu'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="q-pill-btn ghost !h-9 !text-xs !border-transparent !text-white/60"
+              onClick={() => setConfirmExit(null)}
+            >
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </button>
           </div>
         </div>
       )}

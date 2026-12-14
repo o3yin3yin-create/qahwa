@@ -605,11 +605,19 @@ export default function SkrewModal({
         const { ok, data } = await postSkrew({ action: 'join_code', code });
         if (!ok) {
           setOnlineErr(
-            data?.error === 'room_full'
-              ? isAr ? 'الغرفة مليانة (6/6)' : 'Room is full (6/6)'
-              : data?.error === 'already_started'
-                ? isAr ? 'الدور بدأ بالفعل' : 'Match already started'
-                : isAr ? 'مفيش غرفة بالكود ده' : 'Room not found'
+            data?.error === 'too_many_attempts'
+              ? isAr
+                ? `محاولات غلط كتير — استنى ${data?.retryAfterSec || 10} ثانية`
+                : `Too many wrong codes — wait ${data?.retryAfterSec || 10}s`
+              : data?.error === 'room_full'
+                ? isAr ? 'الغرفة مليانة (6/6)' : 'Room is full (6/6)'
+                : data?.error === 'already_started'
+                  ? isAr ? 'الدور بدأ بالفعل' : 'Match already started'
+                  : data?.retryAfterSec > 0
+                    ? isAr
+                      ? `كود غلط — استنى ${data.retryAfterSec} ثانية`
+                      : `Room not found — wait ${data.retryAfterSec}s`
+                    : isAr ? 'مفيش غرفة بالكود ده' : 'Room not found'
           );
           return;
         }

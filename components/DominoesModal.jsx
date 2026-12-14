@@ -871,7 +871,7 @@ export default function DominoesModal({
     if (S.over || S.turn !== 'c') return;
 
     const isBoardEmpty = S.variant === 'american' ? !S.amBoard?.root : S.chain.length === 0;
-    const delay = isBoardEmpty ? 1100 : S.cDrew ? 700 : 1100;
+    const delay = isBoardEmpty ? 1050 : S.cDrew ? 600 : 1000;
     botTimerRef.current = setTimeout(() => {
       const backEl = compHandRef.current?.lastElementChild || compHandRef.current?.firstElementChild;
       const oppFromRect = backEl?.getBoundingClientRect?.() || null;
@@ -1094,7 +1094,7 @@ export default function DominoesModal({
     return () => {
       if (botTimerRef.current) clearTimeout(botTimerRef.current);
     };
-  }, [open, screen, mode, botDifficulty, flashAmericanPoints, S.over, S.turn, S.variant, S.c.length, S.pile.length, S.chain.length, S.amBoard?.seq, S.cDrew]);
+  }, [open, screen, mode, botDifficulty, flashAmericanPoints, S.over, S.turn, S.variant, S.c.length, S.pile.length, S.chain.length, S.amBoard?.seq]);
 
   const startNewGame = useCallback((explicitVariant = null) => {
     if (botTimerRef.current) clearTimeout(botTimerRef.current);
@@ -1301,7 +1301,7 @@ export default function DominoesModal({
       const nextPile = [...prev.pile];
       const drawn = nextPile.pop();
       const nextP = [...prev.p, drawn];
-      return { ...prev, pile: nextPile, p: nextP, newPIdx: nextP.length - 1 };
+      return { ...prev, pile: nextPile, p: nextP, newPIdx: nextP.length - 1, msg: 'Your turn' };
     });
   };
 
@@ -1408,13 +1408,17 @@ export default function DominoesModal({
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           const msg =
-            data?.error === 'invalid_code'
-              ? 'Room not found — check the 4-digit code.'
-              : data?.error === 'already_started'
-                ? 'That match has already started.'
-                : data?.error === 'room_full'
-                  ? 'This room is full (4/4 players).'
-                  : 'Could not join room.';
+            data?.error === 'too_many_attempts'
+              ? `Too many wrong codes — wait ${data?.retryAfterSec || 10}s and try again.`
+              : data?.error === 'invalid_code'
+                ? data?.retryAfterSec > 0
+                  ? `Room not found — wait ${data.retryAfterSec}s before trying again.`
+                  : 'Room not found — check the 4-digit code.'
+                : data?.error === 'already_started'
+                  ? 'That match has already started.'
+                  : data?.error === 'room_full'
+                    ? 'This room is full (4/4 players).'
+                    : 'Could not join room.';
           setCodeError(msg);
           if (initialJoinCode) setOnlineError(msg);
           return;
@@ -1798,7 +1802,11 @@ export default function DominoesModal({
 
   const botStatusText = useMemo(() => {
     const hasBoard = S.variant === 'american' ? Boolean(S.amBoard?.root) : S.chain.length > 0;
-    if (S.over || S.turn !== 'p' || !hasBoard) return S.msg;
+    if (S.over) return S.msg;
+    if (!hasBoard) return S.msg;
+    if (S.turn !== 'p') {
+      return S.cDrew ? 'Opponent draws…' : S.msg.startsWith('+') ? S.msg : 'Opponent\u2019s turn';
+    }
     if (pending !== null) return 'Choose which end to play';
     const canMove =
       S.variant === 'american'
@@ -1807,7 +1815,13 @@ export default function DominoesModal({
     if (!canMove) {
       return S.pile.length ? 'No matching tile — draw from the pile' : 'Nothing left to draw — pass';
     }
-    return S.msg;
+    if (
+      S.msg === 'Opponent passed — your turn' ||
+      S.msg.startsWith('Opponent scored +')
+    ) {
+      return S.msg;
+    }
+    return 'Your turn';
   }, [S, pending]);
 
   const friendStatusText = useMemo(() => {
@@ -1998,11 +2012,17 @@ export default function DominoesModal({
         <button
           type="button"
           className={`d2-open-pill${openHand ? ' active' : ''}`}
+          style={
+            openHand
+              ? { background: '#ffffff', borderColor: '#ffffff', color: '#000000' }
+              : undefined
+          }
           onClick={() => setOpenHand((v) => !v)}
           aria-pressed={openHand}
+          data-active={openHand ? 'true' : 'false'}
         >
           {openHand ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-          <span>Open</span>
+          <span>{openHand ? 'Open · On' : 'Open · Off'}</span>
         </button>
       </div>
     </div>

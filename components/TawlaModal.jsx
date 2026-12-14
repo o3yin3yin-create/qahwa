@@ -380,7 +380,16 @@ export default function TawlaModal({
   const [exitPrompt, setExitPrompt] = useState(false);
 
   const botTimerRef = useRef(null);
+  const passTimerRef = useRef(null);
   const lastVersionRef = useRef(0);
+  const boardRef = useRef(board);
+  const phaseRef = useRef(phase);
+  const difficultyRef = useRef(difficulty);
+  const isArRef = useRef(isAr);
+  boardRef.current = board;
+  phaseRef.current = phase;
+  difficultyRef.current = difficulty;
+  isArRef.current = isAr;
 
   const online = useOnlineRoom({
     gameType: 'tawla',
@@ -434,6 +443,7 @@ export default function TawlaModal({
   const startBotRound = useCallback(
     (resetMatch = false) => {
       if (botTimerRef.current) clearTimeout(botTimerRef.current);
+      if (passTimerRef.current) clearTimeout(passTimerRef.current);
       if (resetMatch) setScores({ w: 0, b: 0 });
       setBoard(createInitialBoard());
       setTurn('w');
@@ -449,6 +459,7 @@ export default function TawlaModal({
   useEffect(() => {
     if (!open) {
       if (botTimerRef.current) clearTimeout(botTimerRef.current);
+      if (passTimerRef.current) clearTimeout(passTimerRef.current);
       lastVersionRef.current = 0;
       setScreen('menu');
       setExitPrompt(false);
@@ -624,7 +635,7 @@ export default function TawlaModal({
             { nextTurnSeat: mySeat }
           );
         }
-        botTimerRef.current = setTimeout(() => {
+        passTimerRef.current = setTimeout(() => {
           finishTurn(board, turn);
         }, 1000);
       } else {
@@ -671,7 +682,7 @@ export default function TawlaModal({
       if (nextAllowed.length === 0) {
         setSelectedFrom(null);
         setStatusMsg(isAr ? 'مفيش نقلات تانية' : 'No more moves');
-        botTimerRef.current = setTimeout(() => {
+        passTimerRef.current = setTimeout(() => {
           finishTurn(nextBoard, turn);
         }, 850);
       } else {
@@ -728,36 +739,52 @@ export default function TawlaModal({
     }
   };
 
-  // Bot turn runner
-  useEffect(() => {
-    if (!open || screen !== 'game' || mode !== 'bot') return;
-    if (turn !== 'b' || phase !== 'roll') return;
+  const finishTurnRef = useRef(finishTurn);
+  const checkWinRef = useRef(checkWin);
+  finishTurnRef.current = finishTurn;
+  checkWinRef.current = checkWin;
 
-    botTimerRef.current = setTimeout(() => {
+  // Bot turn runner — depends only on [open, screen, mode, turn] so internal
+  // setPhase('move') / setBoard() calls NEVER trigger cleanup and kill playStep timers!
+  useEffect(() => {
+    if (!open || screen !== 'game' || mode !== 'bot' || turn !== 'b') return;
+    if (phaseRef.current === 'over') return;
+
+    let cancelled = false;
+    const schedule = (fn, ms) => {
+      if (botTimerRef.current) clearTimeout(botTimerRef.current);
+      botTimerRef.current = setTimeout(() => {
+        if (!cancelled) fn();
+      }, ms);
+    };
+
+    schedule(() => {
       setRolling(true);
       triggerFeedback(12, 'dice');
 
-      botTimerRef.current = setTimeout(() => {
+      schedule(() => {
+        const curBoard = boardRef.current;
         const [d1, d2] = rollPair();
         const diceList = d1 === d2 ? [d1, d1, d1, d1] : [d1, d2];
         setRolledDice([d1, d2]);
         setRolling(false);
 
-        const seqs = getLegalTurnSequences(board, 'b', diceList);
+        const seqs = getLegalTurnSequences(curBoard, 'b', diceList);
         if (!seqs.length || seqs[0].path.length === 0) {
-          setStatusMsg(isAr ? 'البوت محبوس' : 'Bot blocked');
-          botTimerRef.current = setTimeout(() => finishTurn(board, 'b'), 900);
+          setStatusMsg(isArRef.current ? 'البوت محبوس' : 'Bot blocked');
+          schedule(() => finishTurnRef.current(curBoard, 'b'), 900);
           return;
         }
 
+        const curDiff = difficultyRef.current;
         let chosen;
-        if (difficulty === 'easy') {
+        if (curDiff === 'easy') {
           chosen = seqs[Math.floor(Math.random() * seqs.length)];
         } else {
           let bestScore = -Infinity;
           chosen = seqs[0];
           for (const seq of seqs) {
-            const sc = evaluateBoardForBlack(seq.finalState, difficulty);
+            const sc = evaluateBoardForBlack(seq.finalState, curDiff);
             if (sc > bestScore) {
               bestScore = sc;
               chosen = seq;
@@ -767,16 +794,19 @@ export default function TawlaModal({
 
         setPhase('move');
         setRemDice(diceList);
-        setStatusMsg(isAr ? 'البوت بيلعب…' : 'Bot moving…');
+        setStatusMsg(isArRef.current ? 'البوت بيلعب…' : 'Bot moving…');
 
-        let stepState = cloneState(board);
+        let stepState = cloneState(curBoard);
         let stepDice = diceList.slice();
         const playStep = (idx) => {
+          if (cancelled) return;
           if (idx >= chosen.path.length) {
-            if (!checkWin(stepState, 'b')) finishTurn(stepState, 'b');
+            if (!checkWinRef.current(stepState, 'b')) {
+              finishTurnRef.current(stepState, 'b');
+            }
             return;
           }
-          botTimerRef.current = setTimeout(() => {
+          schedule(() => {
             const mv = chosen.path[idx];
             stepState = applySingleMove(stepState, 'b', mv);
             const di = stepDice.indexOf(mv.die);
@@ -784,7 +814,7 @@ export default function TawlaModal({
             setBoard(cloneState(stepState));
             setRemDice(stepDice.slice());
             triggerFeedback(mv.hit ? 18 : 10, mv.hit ? 'capture' : 'move');
-            if (checkWin(stepState, 'b')) return;
+            if (checkWinRef.current(stepState, 'b')) return;
             playStep(idx + 1);
           }, 420);
         };
@@ -793,9 +823,10 @@ export default function TawlaModal({
     }, 550);
 
     return () => {
+      cancelled = true;
       if (botTimerRef.current) clearTimeout(botTimerRef.current);
     };
-  }, [open, screen, mode, turn, phase, board, difficulty, isAr, finishTurn, checkWin]);
+  }, [open, screen, mode, turn]);
 
   if (!open) return null;
 

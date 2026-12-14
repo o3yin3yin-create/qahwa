@@ -207,7 +207,22 @@ export default function QahwaHomePage() {
       const res = await fetch(`/api/online?lookupCode=${encodeURIComponent(clean)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.gameType) {
-        setQuickJoinErr(isAr ? 'مفيش غرفة بالكود ده' : 'Room code not found');
+        if (res.status === 429 || data?.error === 'too_many_attempts') {
+          const wait = data?.retryAfterSec || 10;
+          setQuickJoinErr(
+            isAr
+              ? `محاولات غلط كتير — استنى ${wait} ثانية وجرب تاني`
+              : `Too many wrong codes — wait ${wait}s and try again`
+          );
+        } else if (data?.retryAfterSec > 0) {
+          setQuickJoinErr(
+            isAr
+              ? `كود غلط — استنى ${data.retryAfterSec} ثانية قبل المحاولة الجاية`
+              : `Room not found — wait ${data.retryAfterSec}s before trying again`
+          );
+        } else {
+          setQuickJoinErr(isAr ? 'مفيش غرفة بالكود ده' : 'Room code not found');
+        }
         return;
       }
       setQuickJoinOpen(false);

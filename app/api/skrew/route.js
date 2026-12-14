@@ -1,4 +1,5 @@
 import { getAuthUser, jsonResponse } from '@/lib/auth';
+import { checkCodeAttempt, clearCodeFailures, recordCodeFailure } from '@/lib/codeGuard';
 import { resolveVerifiedFriends } from '@/lib/db';
 import {
   createSkrewRoom,
@@ -74,9 +75,34 @@ export async function POST(req) {
     }
 
     if (action === 'join_code') {
+      const guard = await checkCodeAttempt(req);
+      if (guard.blocked) {
+        const out = jsonResponse(
+          { error: 'too_many_attempts', retryAfterSec: guard.retryAfterSec },
+          429
+        );
+        out.headers.set('Retry-After', String(guard.retryAfterSec));
+        return out;
+      }
       await hydrateSkrewByCode(body?.code);
       const res = joinSkrewByCode(body?.code, actor);
-      if (res.error) return jsonResponse({ error: res.error }, res.error === 'invalid_code' ? 404 : 400);
+      if (res.error) {
+        if (res.error === 'invalid_code') {
+          const fail = await recordCodeFailure(req);
+          const out = jsonResponse(
+            {
+              error: 'invalid_code',
+              retryAfterSec: fail.retryAfterSec,
+              attemptsLeft: fail.attemptsLeft,
+            },
+            404
+          );
+          if (fail.retryAfterSec > 0) out.headers.set('Retry-After', String(fail.retryAfterSec));
+          return out;
+        }
+        return jsonResponse({ error: res.error }, 400);
+      }
+      await clearCodeFailures(req);
       await persistSkrewRoom(res.room);
       return jsonResponse({ state: sanitizeSkrewRoom(res.room, actor.id) });
     }

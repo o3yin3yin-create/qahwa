@@ -8,6 +8,7 @@ import {
   resolveFriendTargets,
   notifyInvitedFriend,
 } from '@/lib/dominoAdapter';
+import { checkCodeAttempt, clearCodeFailures, recordCodeFailure } from '@/lib/codeGuard';
 import {
   createDominoCodeRoom,
   createDominoRoom,
@@ -142,12 +143,36 @@ export async function POST(req) {
     }
 
     if (action === 'join_code') {
+      const guard = await checkCodeAttempt(req);
+      if (guard.blocked) {
+        const out = json(
+          { error: 'too_many_attempts', retryAfterSec: guard.retryAfterSec },
+          429,
+          req
+        );
+        out.headers.set('Retry-After', String(guard.retryAfterSec));
+        return out;
+      }
       await hydrateDominoByCode(body?.code);
       const result = joinDominoRoomByCode(body?.code, actor);
       if (result.error) {
-        const status = result.error === 'invalid_code' ? 404 : 400;
-        return json({ error: result.error }, status, req);
+        if (result.error === 'invalid_code') {
+          const fail = await recordCodeFailure(req);
+          const out = json(
+            {
+              error: 'invalid_code',
+              retryAfterSec: fail.retryAfterSec,
+              attemptsLeft: fail.attemptsLeft,
+            },
+            404,
+            req
+          );
+          if (fail.retryAfterSec > 0) out.headers.set('Retry-After', String(fail.retryAfterSec));
+          return out;
+        }
+        return json({ error: result.error }, 400, req);
       }
+      await clearCodeFailures(req);
       await persistDominoRoom(result.room);
       return json(
         {

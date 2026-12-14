@@ -1,4 +1,5 @@
 import { getAuthUser, jsonResponse } from '@/lib/auth';
+import { checkCodeAttempt, clearCodeFailures, recordCodeFailure } from '@/lib/codeGuard';
 import { resolveVerifiedFriends } from '@/lib/db';
 import {
   applyOnlineMove,
@@ -44,8 +45,30 @@ export async function GET(req) {
   const { searchParams } = new URL(req.url);
   const lookup = searchParams.get('lookupCode');
   if (lookup) {
+    const guard = await checkCodeAttempt(req);
+    if (guard.blocked) {
+      const res = jsonResponse(
+        { error: 'too_many_attempts', retryAfterSec: guard.retryAfterSec },
+        429
+      );
+      res.headers.set('Retry-After', String(guard.retryAfterSec));
+      return res;
+    }
     const found = await lookupRoomCodeAsync(lookup);
-    if (!found) return jsonResponse({ error: 'invalid_code' }, 404);
+    if (!found) {
+      const fail = await recordCodeFailure(req);
+      const res = jsonResponse(
+        {
+          error: 'invalid_code',
+          retryAfterSec: fail.retryAfterSec,
+          attemptsLeft: fail.attemptsLeft,
+        },
+        404
+      );
+      if (fail.retryAfterSec > 0) res.headers.set('Retry-After', String(fail.retryAfterSec));
+      return res;
+    }
+    await clearCodeFailures(req);
     return jsonResponse(found);
   }
 
@@ -91,9 +114,34 @@ export async function POST(req) {
     }
 
     if (action === 'join_code') {
+      const guard = await checkCodeAttempt(req);
+      if (guard.blocked) {
+        const res = jsonResponse(
+          { error: 'too_many_attempts', retryAfterSec: guard.retryAfterSec },
+          429
+        );
+        res.headers.set('Retry-After', String(guard.retryAfterSec));
+        return res;
+      }
       await hydrateOnlineByCode(body?.code);
       const res = joinOnlineRoomByCode(body?.code, actor, body?.gameType || null);
-      if (res.error) return jsonResponse({ error: res.error }, res.error === 'invalid_code' ? 404 : 400);
+      if (res.error) {
+        if (res.error === 'invalid_code') {
+          const fail = await recordCodeFailure(req);
+          const out = jsonResponse(
+            {
+              error: 'invalid_code',
+              retryAfterSec: fail.retryAfterSec,
+              attemptsLeft: fail.attemptsLeft,
+            },
+            404
+          );
+          if (fail.retryAfterSec > 0) out.headers.set('Retry-After', String(fail.retryAfterSec));
+          return out;
+        }
+        return jsonResponse({ error: res.error }, 400);
+      }
+      await clearCodeFailures(req);
       await persistOnlineRoom(res.room);
       return jsonResponse({ room: sanitizeOnlineRoom(res.room, actor.id) });
     }
