@@ -2743,9 +2743,12 @@ export default function DominoesModal({
           width: 2.5px;
           height: 2.5px;
         }
-        /* Crisp flat-matte turn cues (no screen-edge glow) */
+        /* Crisp monochrome bottom turn-arrival glow (flush with full screen, no top hairline) */
+        .d2-root {
+          transition: box-shadow 0.45s ease;
+        }
         .d2-root.d2-turn-pulse {
-          box-shadow: none;
+          box-shadow: inset 0 -72px 84px -42px rgba(255, 255, 255, 0.34);
         }
         .d2-mine {
           transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
