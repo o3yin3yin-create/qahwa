@@ -12,6 +12,12 @@ export const metadata = {
   title: 'Qahwa — قهوة | Classic Monochrome Tabletop Games',
   description:
     'Minimal pure black & white web app for classic games: Skrew, Dominoes, Tawla, Basra, Chess, Checkers, and XO Infinity.',
+  applicationName: 'Qahwa',
+  appleWebApp: {
+    capable: true,
+    title: 'Qahwa',
+    statusBarStyle: 'black-translucent',
+  },
 };
 
 export const viewport = {
