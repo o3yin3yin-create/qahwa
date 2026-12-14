@@ -262,13 +262,17 @@ function createBotRoundState(lastWinner, variant = 'classic') {
           ? 'You won last round — open with any double'
           : 'You won the last round — start with any tile'
         : d >= 0
-          ? 'You have the highest double — play it'
+          ? isAm
+            ? 'You start — open with any double'
+            : 'You have the highest double — play it'
           : 'No doubles dealt — draw 2'
       : anyStart
         ? isAm
           ? 'Opponent won last round and opens with a double'
           : 'Opponent won the last round and starts'
-        : 'Opponent starts with the highest double';
+        : isAm
+          ? 'Opponent starts with a double'
+          : 'Opponent starts with the highest double';
 
   return {
     variant,
@@ -279,7 +283,7 @@ function createBotRoundState(lastWinner, variant = 'classic') {
     amBoard: isAm ? createEmptyAmBoard() : null,
     drewThisTurn: false,
     startIdx: 0,
-    startD: anyStart ? -1 : d,
+    startD: anyStart || isAm ? -1 : d,
     anyStart,
     turn,
     passes: 0,
@@ -2072,7 +2076,7 @@ export default function DominoesModal({
       return onlineState.isMyTurn
         ? onlineState.startedByLastWinner
           ? 'You won last round — open with any double'
-          : 'Open with the highest double'
+          : 'You start — open with any double'
         : `${turnLabel} opens with a double`;
     }
     if (!hasBoard && onlineState.startedByLastWinner) {
