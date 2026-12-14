@@ -3347,7 +3347,7 @@ export default function SkrewModal({
                 onClose();
               }}
             >
-              {isAr ? 'رجوع لعشرة' : 'Back to Ashra'}
+              {isAr ? 'رجوع لعشرة' : 'Back to 3shra'}
             </button>
             <button type="button" className="text-xs text-white/45 py-1.5 cursor-pointer" onClick={() => setExitPrompt(false)}>
               {isAr ? 'كمّل لعب' : 'Keep Playing'}

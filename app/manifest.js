@@ -1,7 +1,7 @@
 export default function manifest() {
   return {
-    name: 'Ashra — عشرة',
-    short_name: 'Ashra',
+    name: '3shra — عشرة',
+    short_name: '3shra',
     description:
       'Minimal pure black & white web app for classic games: Skrew, Dominoes, Tawla, Basra, Chess, Checkers, and XO Infinity.',
     start_url: '/',

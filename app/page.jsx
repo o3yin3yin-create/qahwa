@@ -275,7 +275,7 @@ export default function QahwaHomePage() {
         {/* Whisper-quiet top bar */}
         <header className="flex items-center justify-between">
           <h1 className="text-2xl font-bold tracking-tight">
-            {isAr ? 'عشرة' : 'Ashra'}
+            {isAr ? 'عشرة' : '3shra'}
           </h1>
 
           <div className="flex items-center gap-2">

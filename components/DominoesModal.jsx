@@ -3306,7 +3306,7 @@ export default function DominoesModal({
                     </div>
                   ) : friends.length === 0 ? (
                     <div className="text-center py-6 text-white/50 text-sm">
-                      Add friends in Ashra first to invite them online.
+                      Add friends in 3shra first to invite them online.
                     </div>
                   ) : (
                     <>
