@@ -987,8 +987,8 @@ export default function DominoesModal({
             }
           }
 
-          // Egyptian Americani draw: draw 2 at once (max once per turn), else pass!
-          if (!prev.drewThisTurn && prev.pile.length > 0) {
+          // Egyptian Americani draw: keep drawing 2 at a time until playable or pile is empty, then pass!
+          if (prev.pile.length > 0) {
             const nextPile = [...prev.pile];
             const take = Math.min(2, nextPile.length);
             const drawn = [];
@@ -997,7 +997,6 @@ export default function DominoesModal({
               ...prev,
               c: [...prev.c, ...drawn],
               pile: nextPile,
-              drewThisTurn: true,
               cDrew: true,
               msg: take === 2 ? 'Opponent draws 2' : 'Opponent draws 1',
             };
@@ -1395,12 +1394,10 @@ export default function DominoesModal({
 
   const botDraw = () => {
     if (S.turn !== 'p' || !S.pile.length) return;
-    if (S.variant === 'american' && S.drewThisTurn) return;
     triggerHaptic(12);
     setS((prev) => {
       if (!prev.pile.length) return prev;
       if (prev.variant === 'american') {
-        if (prev.drewThisTurn) return prev;
         const nextPile = [...prev.pile];
         const take = Math.min(2, nextPile.length);
         const drawn = [];
@@ -1410,7 +1407,6 @@ export default function DominoesModal({
           ...prev,
           pile: nextPile,
           p: nextP,
-          drewThisTurn: true,
           newPIdx: nextP.length - 1,
           msg: 'Your turn',
         };
@@ -1958,7 +1954,7 @@ export default function DominoesModal({
       }
       if (!hasBoard) {
         if (!canMove) {
-          if (!S.drewThisTurn && S.pile.length > 0) {
+          if (S.pile.length > 0) {
             return S.pile.length >= 2 ? 'No double — draw 2' : 'No double — draw 1';
           }
           return 'No double — pass';
@@ -1968,10 +1964,10 @@ export default function DominoesModal({
       if (pending !== null) return 'Choose which end to play';
       const covered = getCoveredSideCount(S.amBoard);
       if (!canMove) {
-        if (!S.drewThisTurn && S.pile.length > 0) {
+        if (S.pile.length > 0) {
           return S.pile.length >= 2 ? 'No matching tile — draw 2' : 'No matching tile — draw 1';
         }
-        return 'No matching tile — pass';
+        return 'Nothing left to draw — pass';
       }
       if (covered < 4) {
         const d = S.amBoard.root.t[0];
@@ -3655,7 +3651,7 @@ export default function DominoesModal({
                     </>
                   ) : S.variant === 'american' ? (
                     !hasAnyAmericanMove(S.p, S.amBoard, S.amBoard?.root ? -1 : S.startD) ? (
-                      !S.drewThisTurn && S.pile.length > 0 ? (
+                      S.pile.length > 0 ? (
                         <button type="button" className="d2-btn" onClick={botDraw}>
                           {S.pile.length >= 2 ? 'Draw 2' : 'Draw 1'}
                         </button>
@@ -3815,7 +3811,8 @@ export default function DominoesModal({
               </p>
               <p>
                 <span className="text-white font-semibold">Draw 2 &amp; Pass:</span> When you have
-                no play, draw 2 tiles at once (1 if only 1 left). If you still cannot play, pass.
+                no play, keep drawing 2 tiles at a time (1 if only 1 left) until you can play or
+                the pile is empty, then pass.
               </p>
               <p>
                 <span className="text-white font-semibold">Round End &amp; Win (71):</span> No
