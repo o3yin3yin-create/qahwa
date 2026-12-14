@@ -2254,15 +2254,9 @@ export default function DominoesModal({
           touch-action: manipulation;
           -webkit-font-smoothing: antialiased;
           padding-top: max(14px, env(safe-area-inset-top, 0px));
-          padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+          padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
           padding-left: env(safe-area-inset-left, 0px);
           padding-right: env(safe-area-inset-right, 0px);
-        }
-        @media (display-mode: standalone) {
-          .d2-root {
-            height: 100vh;
-            height: 100lvh;
-          }
         }
         .d2-root * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         #d2-top {
@@ -2395,7 +2389,7 @@ export default function DominoesModal({
         #d2-board { flex: 1; position: relative; min-height: 0; overflow: hidden; }
         #d2-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
         .d2-pos { position: absolute; width: 52px; height: 26px; }
-        #d2-bottom { padding: 0 16px 8px; text-align: center; }
+        #d2-bottom { padding: 0 16px 14px; text-align: center; }
         #d2-status { --st-op: .55; font-size: 13px; font-weight: 500; letter-spacing: -.08px; opacity: var(--st-op); min-height: 20px; margin-bottom: 16px; }
         .d2-fade { animation: d2fade .3s ease-out both; }
         .d2-tile {
