@@ -116,9 +116,7 @@ export async function POST(req) {
       const gameVariant = body?.gameVariant === 'american' ? 'american' : 'classic';
       const scoringMode =
         gameVariant === 'american'
-          ? body?.scoringMode === 'points150'
-            ? 'points150'
-            : 'points100'
+          ? 'points71'
           : body?.scoringMode === 'rounds5'
             ? 'rounds5'
             : 'points101';
@@ -206,24 +204,14 @@ export async function POST(req) {
       const gameVariant = body?.gameVariant === 'american' ? 'american' : 'classic';
       const scoringMode =
         gameVariant === 'american'
-          ? body?.scoringMode === 'points150'
-            ? 'points150'
-            : 'points100'
+          ? 'points71'
           : body?.scoringMode === 'rounds5'
             ? 'rounds5'
             : 'points101';
       const openHand = Boolean(body?.openHand);
       const room = createDominoRoom(me, verifiedTargets, { gameVariant, scoringMode, openHand });
       await persistDominoRoom(room);
-      const modeTag = `${gameVariant === 'american' ? 'American · ' : ''}${
-        room.scoringMode === 'rounds5'
-          ? '5 Rounds'
-          : room.scoringMode === 'points150'
-            ? '150 pts'
-            : room.scoringMode === 'points100'
-              ? '100 pts'
-              : '101 pts'
-      }${room.openHand ? ' · Open Hand' : ''}`;
+      const modeTag = `${gameVariant === 'american' ? 'American · 71 pts' : room.scoringMode === 'rounds5' ? '5 Rounds' : '101 pts'}${room.openHand ? ' · Open Hand' : ''}`;
 
       if (room.status === 'waiting') {
         await Promise.all(

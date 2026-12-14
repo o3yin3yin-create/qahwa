@@ -23,16 +23,18 @@ import {
 import QRCode from 'qrcode';
 import LocalQrScanner from './LocalQrScanner';
 import {
+  AMERICAN_TARGET_SCORE,
   applyAmericanMove,
-  canPlayAmericanTile,
   computeAmericanLayout,
   computeAmericanPipSum,
+  computeHandDeduction,
   createEmptyAmBoard,
   getAmericanOpenEnds,
   getAmericanValidSides,
+  getCoveredSideCount,
   hasAnyAmericanMove,
+  isOpeningCovered,
   pickAmericanBotMove,
-  roundToNearest5,
 } from '@/lib/americanDomino';
 
 function getApiBaseUrl() {
@@ -227,6 +229,7 @@ function pickBotMove(hand, chain, anyStart, startD, difficulty) {
 function createBotRoundState(lastWinner, variant = 'classic') {
   let all, p, c, d = -1;
   const anyStart = lastWinner !== null;
+  const isAm = variant === 'american';
   do {
     all = [];
     for (let i = 0; i <= 6; i++) {
@@ -242,16 +245,29 @@ function createBotRoundState(lastWinner, variant = 'classic') {
     [...p, ...c].forEach((t) => {
       if (t[0] === t[1] && t[0] > d) d = t[0];
     });
-  } while (!anyStart && d < 0);
+  } while (!anyStart && !isAm && d < 0);
 
-  const turn = anyStart ? lastWinner : p.some((t) => t[0] === d && t[1] === d) ? 'p' : 'c';
+  const turn = anyStart
+    ? lastWinner
+    : d >= 0
+      ? p.some((t) => t[0] === d && t[1] === d)
+        ? 'p'
+        : 'c'
+      : 'p';
+
   const msg =
     turn === 'p'
       ? anyStart
-        ? 'You won the last round — start with any tile'
-        : 'You have the highest double — play it'
+        ? isAm
+          ? 'You won last round — open with any double'
+          : 'You won the last round — start with any tile'
+        : d >= 0
+          ? 'You have the highest double — play it'
+          : 'No doubles dealt — draw 2'
       : anyStart
-        ? 'Opponent won the last round and starts'
+        ? isAm
+          ? 'Opponent won last round and opens with a double'
+          : 'Opponent won the last round and starts'
         : 'Opponent starts with the highest double';
 
   return {
@@ -260,7 +276,8 @@ function createBotRoundState(lastWinner, variant = 'classic') {
     c,
     pile: all,
     chain: [],
-    amBoard: variant === 'american' ? createEmptyAmBoard() : null,
+    amBoard: isAm ? createEmptyAmBoard() : null,
+    drewThisTurn: false,
     startIdx: 0,
     startD: anyStart ? -1 : d,
     anyStart,
@@ -881,10 +898,11 @@ export default function DominoesModal({
         const isAm = prev.variant === 'american';
 
         if (isAm) {
-          const choice = pickAmericanBotMove(prev.c, prev.amBoard, prev.anyStart, prev.startD, botDifficulty);
+          const reqD = prev.amBoard?.root ? -1 : prev.startD;
+          const choice = pickAmericanBotMove(prev.c, prev.amBoard, reqD, botDifficulty);
           if (choice) {
             const { t, i, side } = choice;
-            const moveRes = applyAmericanMove(prev.amBoard, t, side);
+            const moveRes = applyAmericanMove(prev.amBoard, t, side, reqD);
             if (!moveRes.error) {
               const nextC = [...prev.c];
               nextC.splice(i, 1);
@@ -893,7 +911,6 @@ export default function DominoesModal({
                 flightRef.current = { fromRect: oppFromRect, isOpponent: true, amId: moveRes.placedId };
               }
 
-              const target = americanTargetRef.current === 'points150' ? 150 : 100;
               const livePts = moveRes.pointsScored || 0;
               const baseScore = { ...scoreRef.current, c: scoreRef.current.c + livePts };
 
@@ -901,26 +918,47 @@ export default function DominoesModal({
                 flashAmericanPoints(livePts, 'Opponent');
               }
 
+              // Immediate match win at 71+ pts
+              if (baseScore.c >= AMERICAN_TARGET_SCORE) {
+                scoreRef.current = baseScore;
+                setScore(baseScore);
+                lastWinnerRef.current = 'c';
+                setLastWinner('c');
+                return {
+                  ...prev,
+                  c: nextC,
+                  amBoard: moveRes.board,
+                  startD: -1,
+                  drewThisTurn: false,
+                  passes: 0,
+                  over: true,
+                  match: true,
+                  cDrew: false,
+                  msg: `Opponent wins the match · ${baseScore.p} to ${baseScore.c}`,
+                };
+              }
+
+              // Empty hand: winner keeps live points (no bonus), opponent gets hand-pip deduction (floor 0)
               if (nextC.length === 0) {
-                const bonus = roundToNearest5(sumHand(prev.p));
-                const nextScore = { ...baseScore, c: baseScore.c + bonus };
+                const ded = computeHandDeduction(prev.p);
+                const nextScore = { ...baseScore, p: Math.max(0, baseScore.p - ded) };
                 scoreRef.current = nextScore;
                 setScore(nextScore);
+                lastWinnerRef.current = 'c';
                 setLastWinner('c');
-                const isMatch = nextScore.p >= target || nextScore.c >= target;
-                const totalGain = livePts + bonus;
-                const msg = isMatch
-                  ? `${nextScore.p >= nextScore.c ? 'You win the match' : 'Opponent wins the match'} · ${nextScore.p} to ${nextScore.c}`
-                  : totalGain > 0
-                    ? `Opponent wins the round · +${totalGain}`
+                const msg =
+                  ded > 0
+                    ? `Opponent wins the round · You -${ded}`
                     : 'Opponent wins the round';
                 return {
                   ...prev,
                   c: nextC,
                   amBoard: moveRes.board,
+                  startD: -1,
+                  drewThisTurn: false,
                   passes: 0,
                   over: true,
-                  match: isMatch,
+                  match: false,
                   cDrew: false,
                   msg,
                 };
@@ -929,25 +967,14 @@ export default function DominoesModal({
               if (livePts > 0) {
                 scoreRef.current = baseScore;
                 setScore(baseScore);
-                if (baseScore.c >= target) {
-                  setLastWinner('c');
-                  return {
-                    ...prev,
-                    c: nextC,
-                    amBoard: moveRes.board,
-                    passes: 0,
-                    over: true,
-                    match: true,
-                    cDrew: false,
-                    msg: `Opponent wins the match · ${baseScore.p} to ${baseScore.c}`,
-                  };
-                }
               }
 
               return {
                 ...prev,
                 c: nextC,
                 amBoard: moveRes.board,
+                startD: -1,
+                drewThisTurn: false,
                 passes: 0,
                 turn: 'p',
                 cDrew: false,
@@ -955,6 +982,64 @@ export default function DominoesModal({
               };
             }
           }
+
+          // Egyptian Americani draw: draw 2 at once (max once per turn), else pass!
+          if (!prev.drewThisTurn && prev.pile.length > 0) {
+            const nextPile = [...prev.pile];
+            const take = Math.min(2, nextPile.length);
+            const drawn = [];
+            for (let k = 0; k < take; k++) drawn.push(nextPile.pop());
+            return {
+              ...prev,
+              c: [...prev.c, ...drawn],
+              pile: nextPile,
+              drewThisTurn: true,
+              cDrew: true,
+              msg: take === 2 ? 'Opponent draws 2' : 'Opponent draws 1',
+            };
+          }
+
+          const nextPasses = prev.passes + 1;
+          if (nextPasses >= 2) {
+            const a = sumHand(prev.p);
+            const b = sumHand(prev.c);
+            let who = null;
+            let msg = 'Blocked — draw, no deduction';
+            const nextScore = { ...scoreRef.current };
+            if (a < b) {
+              who = 'p';
+              const ded = computeHandDeduction(prev.c);
+              nextScore.c = Math.max(0, nextScore.c - ded);
+              msg = ded > 0 ? `Blocked — you win · Opponent -${ded}` : 'Blocked — you win the round';
+            } else if (a > b) {
+              who = 'c';
+              const ded = computeHandDeduction(prev.p);
+              nextScore.p = Math.max(0, nextScore.p - ded);
+              msg = ded > 0 ? `Blocked — opponent wins · You -${ded}` : 'Blocked — opponent wins the round';
+            }
+            scoreRef.current = nextScore;
+            setScore(nextScore);
+            lastWinnerRef.current = who;
+            setLastWinner(who);
+            return {
+              ...prev,
+              passes: nextPasses,
+              drewThisTurn: false,
+              over: true,
+              match: false,
+              cDrew: false,
+              msg,
+            };
+          }
+
+          return {
+            ...prev,
+            passes: nextPasses,
+            drewThisTurn: false,
+            turn: 'p',
+            cDrew: false,
+            msg: 'Opponent passed — your turn',
+          };
         } else {
           const choice = pickBotMove(prev.c, prev.chain, prev.anyStart, prev.startD, botDifficulty);
 
@@ -1124,14 +1209,14 @@ export default function DominoesModal({
       const t = nextP.splice(i, 1)[0];
 
       if (prev.variant === 'american') {
-        const moveRes = applyAmericanMove(prev.amBoard, t, side);
+        const reqD = prev.amBoard?.root ? -1 : prev.startD;
+        const moveRes = applyAmericanMove(prev.amBoard, t, side, reqD);
         if (moveRes.error) return prev;
 
         if (fromRect) {
           flightRef.current = { fromRect, isOpponent: false, amId: moveRes.placedId };
         }
 
-        const target = americanTargetRef.current === 'points150' ? 150 : 100;
         const livePts = moveRes.pointsScored || 0;
         const baseScore = { ...scoreRef.current, p: scoreRef.current.p + livePts };
 
@@ -1140,26 +1225,46 @@ export default function DominoesModal({
           triggerHaptic([20, 35, 25]);
         }
 
+        // Immediate win at 71+ pts
+        if (baseScore.p >= AMERICAN_TARGET_SCORE) {
+          scoreRef.current = baseScore;
+          setScore(baseScore);
+          lastWinnerRef.current = 'p';
+          setLastWinner('p');
+          return {
+            ...prev,
+            p: nextP,
+            amBoard: moveRes.board,
+            startD: -1,
+            drewThisTurn: false,
+            passes: 0,
+            over: true,
+            match: true,
+            msg: `You win the match · ${baseScore.p} to ${baseScore.c}`,
+          };
+        }
+
+        // Empty hand: winner gets NO bonus, opponent gets deducted based on remaining hand pips (floor 0)
         if (nextP.length === 0) {
-          const bonus = roundToNearest5(sumHand(prev.c));
-          const nextScore = { ...baseScore, p: baseScore.p + bonus };
+          const ded = computeHandDeduction(prev.c);
+          const nextScore = { ...baseScore, c: Math.max(0, baseScore.c - ded) };
           scoreRef.current = nextScore;
           setScore(nextScore);
+          lastWinnerRef.current = 'p';
           setLastWinner('p');
-          const isMatch = nextScore.p >= target || nextScore.c >= target;
-          const totalGain = livePts + bonus;
-          const msg = isMatch
-            ? `${nextScore.p >= nextScore.c ? 'You win the match' : 'Opponent wins the match'} · ${nextScore.p} to ${nextScore.c}`
-            : totalGain > 0
-              ? `You win the round · +${totalGain}`
+          const msg =
+            ded > 0
+              ? `You win the round · Opponent -${ded}`
               : 'You win the round';
           return {
             ...prev,
             p: nextP,
             amBoard: moveRes.board,
+            startD: -1,
+            drewThisTurn: false,
             passes: 0,
             over: true,
-            match: isMatch,
+            match: false,
             msg,
           };
         }
@@ -1167,24 +1272,14 @@ export default function DominoesModal({
         if (livePts > 0) {
           scoreRef.current = baseScore;
           setScore(baseScore);
-          if (baseScore.p >= target) {
-            setLastWinner('p');
-            return {
-              ...prev,
-              p: nextP,
-              amBoard: moveRes.board,
-              passes: 0,
-              over: true,
-              match: true,
-              msg: `You win the match · ${baseScore.p} to ${baseScore.c}`,
-            };
-          }
         }
 
         return {
           ...prev,
           p: nextP,
           amBoard: moveRes.board,
+          startD: -1,
+          drewThisTurn: false,
           passes: 0,
           turn: 'c',
           msg: livePts > 0 ? `+${livePts}! Opponent\u2019s turn` : 'Opponent\u2019s turn',
@@ -1262,7 +1357,8 @@ export default function DominoesModal({
     const fromRect = e?.currentTarget?.getBoundingClientRect?.() || null;
 
     if (S.variant === 'american') {
-      const validSides = getAmericanValidSides(t, S.amBoard, S.anyStart, S.startD);
+      const reqD = S.amBoard?.root ? -1 : S.startD;
+      const validSides = getAmericanValidSides(t, S.amBoard, reqD);
       if (!validSides.length) return;
       if (!S.amBoard?.root) {
         playerPlay(i, 'left', fromRect);
@@ -1295,9 +1391,26 @@ export default function DominoesModal({
 
   const botDraw = () => {
     if (S.turn !== 'p' || !S.pile.length) return;
+    if (S.variant === 'american' && S.drewThisTurn) return;
     triggerHaptic(12);
     setS((prev) => {
       if (!prev.pile.length) return prev;
+      if (prev.variant === 'american') {
+        if (prev.drewThisTurn) return prev;
+        const nextPile = [...prev.pile];
+        const take = Math.min(2, nextPile.length);
+        const drawn = [];
+        for (let k = 0; k < take; k++) drawn.push(nextPile.pop());
+        const nextP = [...prev.p, ...drawn];
+        return {
+          ...prev,
+          pile: nextPile,
+          p: nextP,
+          drewThisTurn: true,
+          newPIdx: nextP.length - 1,
+          msg: 'Your turn',
+        };
+      }
       const nextPile = [...prev.pile];
       const drawn = nextPile.pop();
       const nextP = [...prev.p, drawn];
@@ -1312,8 +1425,31 @@ export default function DominoesModal({
       const nextPasses = prev.passes + 1;
       if (nextPasses >= 2) {
         const isAm = prev.variant === 'american';
-        const isRounds = !isAm && scoringModeRef.current === 'rounds5';
-        const target = isAm ? (americanTargetRef.current === 'points150' ? 150 : 100) : isRounds ? 5 : 101;
+        if (isAm) {
+          const a = sumHand(prev.p);
+          const b = sumHand(prev.c);
+          let who = null;
+          let msg = 'Blocked — draw, no deduction';
+          const nextScore = { ...scoreRef.current };
+          if (a < b) {
+            who = 'p';
+            const ded = computeHandDeduction(prev.c);
+            nextScore.c = Math.max(0, nextScore.c - ded);
+            msg = ded > 0 ? `Blocked — you win · Opponent -${ded}` : 'Blocked — you win the round';
+          } else if (a > b) {
+            who = 'c';
+            const ded = computeHandDeduction(prev.p);
+            nextScore.p = Math.max(0, nextScore.p - ded);
+            msg = ded > 0 ? `Blocked — opponent wins · You -${ded}` : 'Blocked — opponent wins the round';
+          }
+          scoreRef.current = nextScore;
+          setScore(nextScore);
+          lastWinnerRef.current = who;
+          setLastWinner(who);
+          return { ...prev, passes: nextPasses, drewThisTurn: false, over: true, match: false, msg };
+        }
+        const isRounds = scoringModeRef.current === 'rounds5';
+        const target = isRounds ? 5 : 101;
         const a = sumHand(prev.p);
         const b = sumHand(prev.c);
         let who = null;
@@ -1321,11 +1457,11 @@ export default function DominoesModal({
         let msg = 'Blocked — it\u2019s a draw, no points';
         if (a < b) {
           who = 'p';
-          pts = isAm ? roundToNearest5(b - a) : isRounds ? 1 : b - a;
+          pts = isRounds ? 1 : b - a;
           msg = isRounds ? 'Blocked — you win the round' : pts > 0 ? `Blocked — you win the round · +${pts}` : 'Blocked — you win the round';
         } else if (a > b) {
           who = 'c';
-          pts = isAm ? roundToNearest5(a - b) : isRounds ? 1 : a - b;
+          pts = isRounds ? 1 : a - b;
           msg = isRounds
             ? 'Blocked — opponent wins the round'
             : pts > 0
@@ -1336,6 +1472,7 @@ export default function DominoesModal({
         if (who) nextScore[who] += pts;
         scoreRef.current = nextScore;
         setScore(nextScore);
+        lastWinnerRef.current = who;
         setLastWinner(who);
         const isMatch = nextScore.p >= target || nextScore.c >= target;
         if (isMatch) {
@@ -1343,7 +1480,7 @@ export default function DominoesModal({
         }
         return { ...prev, passes: nextPasses, over: true, match: isMatch, msg };
       }
-      return { ...prev, passes: nextPasses, turn: 'c', msg: 'Opponent\u2019s turn' };
+      return { ...prev, passes: nextPasses, drewThisTurn: false, turn: 'c', msg: 'Opponent\u2019s turn' };
     });
   };
 
@@ -1360,7 +1497,7 @@ export default function DominoesModal({
         body: JSON.stringify({
           action: 'create_code',
           gameVariant,
-          scoringMode: gameVariant === 'american' ? americanTarget : scoringMode,
+          scoringMode: gameVariant === 'american' ? 'points71' : scoringMode,
           openHand,
           ...getActorPayload(),
         }),
@@ -1474,7 +1611,7 @@ export default function DominoesModal({
           action: 'create',
           targetUsernames: selectedFriends,
           gameVariant,
-          scoringMode: gameVariant === 'american' ? americanTarget : scoringMode,
+          scoringMode: gameVariant === 'american' ? 'points71' : scoringMode,
           openHand,
         }),
       });
@@ -1527,7 +1664,8 @@ export default function DominoesModal({
     triggerHaptic(14);
     const t = onlineState?.myHand?.[i];
     if (t && onlineState?.amBoard) {
-      const sim = applyAmericanMove(onlineState.amBoard, t, chosenSide);
+      const reqD = onlineState.amBoard?.root ? -1 : (onlineState.requiredDouble ?? -1);
+      const sim = applyAmericanMove(onlineState.amBoard, t, chosenSide, reqD);
       if (!sim.error) {
         if (fromRect) {
           flightRef.current = { fromRect, isOpponent: false, amId: sim.placedId };
@@ -1542,6 +1680,8 @@ export default function DominoesModal({
             amBoard: sim.board,
             amEnds: getAmericanOpenEnds(sim.board),
             amPipSum: sim.pipSum,
+            amCoveredCount: sim.coveredCount,
+            amOpeningCovered: sim.coveredCount === 4,
             isMyTurn: false,
           };
         });
@@ -1556,7 +1696,8 @@ export default function DominoesModal({
     const fromRect = ev?.currentTarget?.getBoundingClientRect?.() || null;
 
     if (onlineState.gameVariant === 'american') {
-      const validSides = getAmericanValidSides(t, onlineState.amBoard, true, -1);
+      const reqD = onlineState.amBoard?.root ? -1 : (onlineState.requiredDouble ?? -1);
+      const validSides = getAmericanValidSides(t, onlineState.amBoard, reqD);
       if (!validSides.length) return;
       if (!onlineState.amBoard?.root) {
         playOnlineAmerican(i, 'left', fromRect);
@@ -1801,26 +1942,53 @@ export default function DominoesModal({
   }, [activeChain, activeAmBoard?.seq, isAmericanActive, mode, onlineState?.board, onlineState?.amBoard, boardLayout?.scale]);
 
   const botStatusText = useMemo(() => {
-    const hasBoard = S.variant === 'american' ? Boolean(S.amBoard?.root) : S.chain.length > 0;
+    const isAm = S.variant === 'american';
+    const hasBoard = isAm ? Boolean(S.amBoard?.root) : S.chain.length > 0;
     if (S.over) return S.msg;
+
+    if (isAm) {
+      const reqD = S.amBoard?.root ? -1 : S.startD;
+      const canMove = hasAnyAmericanMove(S.p, S.amBoard, reqD);
+      if (S.turn !== 'p') {
+        return S.cDrew ? S.msg : S.msg.startsWith('+') ? S.msg : 'Opponent\u2019s turn';
+      }
+      if (!hasBoard) {
+        if (!canMove) {
+          if (!S.drewThisTurn && S.pile.length > 0) {
+            return S.pile.length >= 2 ? 'No double — draw 2' : 'No double — draw 1';
+          }
+          return 'No double — pass';
+        }
+        return S.msg;
+      }
+      if (pending !== null) return 'Choose which end to play';
+      const covered = getCoveredSideCount(S.amBoard);
+      if (!canMove) {
+        if (!S.drewThisTurn && S.pile.length > 0) {
+          return S.pile.length >= 2 ? 'No matching tile — draw 2' : 'No matching tile — draw 1';
+        }
+        return 'No matching tile — pass';
+      }
+      if (covered < 4) {
+        const d = S.amBoard.root.t[0];
+        return `Cover ${d}|${d} on all 4 sides (${covered}/4)`;
+      }
+      if (S.msg === 'Opponent passed — your turn' || S.msg.startsWith('Opponent scored +')) {
+        return S.msg;
+      }
+      return 'Your turn';
+    }
+
     if (!hasBoard) return S.msg;
     if (S.turn !== 'p') {
-      return S.cDrew ? 'Opponent draws…' : S.msg.startsWith('+') ? S.msg : 'Opponent\u2019s turn';
+      return S.cDrew ? 'Opponent draws…' : 'Opponent\u2019s turn';
     }
     if (pending !== null) return 'Choose which end to play';
-    const canMove =
-      S.variant === 'american'
-        ? hasAnyAmericanMove(S.p, S.amBoard, S.anyStart, S.startD)
-        : S.p.some((t) => canPlayOriginal(t, S.chain, S.anyStart, S.startD));
+    const canMove = S.p.some((t) => canPlayOriginal(t, S.chain, S.anyStart, S.startD));
     if (!canMove) {
       return S.pile.length ? 'No matching tile — draw from the pile' : 'Nothing left to draw — pass';
     }
-    if (
-      S.msg === 'Opponent passed — your turn' ||
-      S.msg.startsWith('Opponent scored +')
-    ) {
-      return S.msg;
-    }
+    if (S.msg === 'Opponent passed — your turn') return S.msg;
     return 'Your turn';
   }, [S, pending]);
 
@@ -1829,10 +1997,6 @@ export default function DominoesModal({
     const isAm = onlineState.gameVariant === 'american';
     const hasBoard = isAm ? Boolean(onlineState.amBoard?.root) : onlineState.board.length > 0;
     if (onlineState.status === 'ended') {
-      const isPoints = isAm || (onlineState.scoringMode || 'points101') === 'points101';
-      const ptsSuffix =
-        isPoints && onlineState.lastRoundPoints > 0 ? ` · +${onlineState.lastRoundPoints}` : '';
-
       if (onlineState.matchOver) {
         if (onlineState.matchWinnerUserId === onlineState.myId) {
           return onlineState.playerCount === 2
@@ -1844,6 +2008,34 @@ export default function DominoesModal({
           ? `${mName} wins the match · ${onlineState.myScore} to ${onlineState.opponentScore}`
           : `${mName} wins the match`;
       }
+
+      if (isAm) {
+        const deds = onlineState.lastRoundDeductions || {};
+        const myDed = deds[onlineState.myId] || 0;
+        const oppDed = onlineState.playerCount === 2 ? deds[onlineState.opponentId] || 0 : 0;
+        const dedSuffix =
+          myDed > 0
+            ? ` · You -${myDed}`
+            : oppDed > 0
+              ? ` · ${onlineState.opponentName} -${oppDed}`
+              : '';
+        if (onlineState.winnerUserId === onlineState.myId) {
+          return onlineState.endReason === 'blocked'
+            ? `Blocked — you win the round${dedSuffix}`
+            : `You win the round${dedSuffix}`;
+        }
+        if (onlineState.winnerUserId) {
+          const wName = onlineState.winnerName || onlineState.opponentName;
+          return onlineState.endReason === 'blocked'
+            ? `Blocked — ${wName} wins${dedSuffix}`
+            : `${wName} wins the round${dedSuffix}`;
+        }
+        return 'Blocked — draw, no deduction';
+      }
+
+      const isPoints = (onlineState.scoringMode || 'points101') === 'points101';
+      const ptsSuffix =
+        isPoints && onlineState.lastRoundPoints > 0 ? ` · +${onlineState.lastRoundPoints}` : '';
 
       if (onlineState.winnerUserId === onlineState.myId) {
         return onlineState.endReason === 'blocked'
@@ -1859,11 +2051,30 @@ export default function DominoesModal({
       return 'Blocked — it\u2019s a draw';
     }
     if (onlinePending !== null) return 'Choose which end to play';
-    if (onlineState.isMyTurn && hasBoard) {
-      if (onlineState.canDraw) return 'No matching tile — draw from the pile';
-      if (onlineState.canPass) return 'Nothing left to draw — pass';
+    if (onlineState.isMyTurn) {
+      if (onlineState.canDraw) {
+        return isAm
+          ? onlineState.pileCount >= 2
+            ? 'No matching tile — draw 2'
+            : 'No matching tile — draw 1'
+          : 'No matching tile — draw from the pile';
+      }
+      if (onlineState.canPass) {
+        return isAm ? 'No matching tile — pass' : 'Nothing left to draw — pass';
+      }
+      if (isAm && hasBoard && !onlineState.amOpeningCovered) {
+        const d = onlineState.amBoard.root.t[0];
+        return `Cover ${d}|${d} on all 4 sides (${onlineState.amCoveredCount || 0}/4)`;
+      }
     }
     const turnLabel = onlineState.turnName || onlineState.opponentName;
+    if (!hasBoard && isAm) {
+      return onlineState.isMyTurn
+        ? onlineState.startedByLastWinner
+          ? 'You won last round — open with any double'
+          : 'Open with the highest double'
+        : `${turnLabel} opens with a double`;
+    }
     if (!hasBoard && onlineState.startedByLastWinner) {
       return onlineState.isMyTurn
         ? 'You won last round — start with any tile'
@@ -1917,13 +2128,16 @@ export default function DominoesModal({
   const activeTargetScore =
     mode === 'bot'
       ? (S.variant || gameVariant) === 'american'
-        ? americanTarget === 'points150'
-          ? 150
-          : 100
+        ? AMERICAN_TARGET_SCORE
         : scoringMode === 'rounds5'
           ? 5
           : 101
       : onlineState?.targetScore || 101;
+  const activeAmCoveredCount = isAmericanActive
+    ? mode === 'bot'
+      ? getCoveredSideCount(S.amBoard)
+      : onlineState?.amCoveredCount ?? getCoveredSideCount(onlineState?.amBoard)
+    : 0;
   const activeIsOpenHand = mode === 'bot' ? openHand : Boolean(onlineState?.openHand);
   const revealOppTiles = activeIsOpenHand || isRoundOver;
   const activeOppHand = mode === 'bot' ? S.c : onlineState?.opponentHand || null;
@@ -1955,7 +2169,7 @@ export default function DominoesModal({
           className={`d2-seg-btn${gameVariant === 'american' ? ' active' : ''}`}
           onClick={() => setGameVariant('american')}
         >
-          American · 5s
+          American · 71
         </button>
       </div>
       <button
@@ -1975,21 +2189,8 @@ export default function DominoesModal({
       {renderVariantBar()}
       <div className="d2-rules-box">
         {gameVariant === 'american' ? (
-          <div className="d2-seg" role="group" aria-label="Target score">
-            <button
-              type="button"
-              className={`d2-seg-btn${americanTarget === 'points100' ? ' active' : ''}`}
-              onClick={() => setAmericanTarget('points100')}
-            >
-              100 pts
-            </button>
-            <button
-              type="button"
-              className={`d2-seg-btn${americanTarget === 'points150' ? ' active' : ''}`}
-              onClick={() => setAmericanTarget('points150')}
-            >
-              150 pts
-            </button>
+          <div className="flex-1 h-[38px] px-3.5 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center text-xs font-semibold text-white/80">
+            First to 71 pts · ÷5
           </div>
         ) : (
           <div className="d2-seg" role="group" aria-label="Scoring mode">
@@ -2757,15 +2958,33 @@ export default function DominoesModal({
             <div id="d2-info" style={activePlayerCount >= 3 ? { marginTop: '4px' } : undefined}>
               {mode === 'bot' ? (
                 `You ${score.p}  ·  Opponent ${score.c}  ·  to ${activeTargetScore}${
-                  isAmericanActive ? `  ·  Ends ${activeAmPipSum}` : ''
+                  isAmericanActive
+                    ? activeAmCoveredCount === 4
+                      ? `  ·  Ends ${activeAmPipSum}`
+                      : activeAmBoard?.root
+                        ? `  ·  Cover ${activeAmCoveredCount}/4`
+                        : ''
+                    : ''
                 }${activeIsOpenHand ? '  ·  Open' : ''}`
               ) : activePlayerCount === 2 ? (
                 `You ${onlineState.myScore}  ·  ${onlineState.opponentName} ${onlineState.opponentScore}  ·  to ${activeTargetScore}${
-                  isAmericanActive ? `  ·  Ends ${activeAmPipSum}` : ''
+                  isAmericanActive
+                    ? activeAmCoveredCount === 4
+                      ? `  ·  Ends ${activeAmPipSum}`
+                      : activeAmBoard?.root
+                        ? `  ·  Cover ${activeAmCoveredCount}/4`
+                        : ''
+                    : ''
                 }${activeIsOpenHand ? '  ·  Open' : ''}`
               ) : (
                 `You ${onlineState.myScore}  ·  to ${activeTargetScore}${
-                  isAmericanActive ? `  ·  Ends ${activeAmPipSum}` : ''
+                  isAmericanActive
+                    ? activeAmCoveredCount === 4
+                      ? `  ·  Ends ${activeAmPipSum}`
+                      : activeAmBoard?.root
+                        ? `  ·  Cover ${activeAmCoveredCount}/4`
+                        : ''
+                    : ''
                 }${activeIsOpenHand ? '  ·  Open' : ''}`
               )}
             </div>
@@ -2782,7 +3001,7 @@ export default function DominoesModal({
                 <div className="text-3xl font-bold tracking-tight text-white">Dominoes</div>
                 <p className="text-xs text-white/45 mt-1">
                   {gameVariant === 'american'
-                    ? 'American · All-Fives & 4-Way Spinner'
+                    ? 'American · 71 pts · 4-Way Cross & ÷5 Scoring'
                     : 'Classic · Choose how you want to play'}
                 </p>
               </div>
@@ -3381,7 +3600,11 @@ export default function DominoesModal({
                   </button>
                 ) : S.turn === 'p' ? (
                   pending !== null && S.variant === 'american' && botAmEnds && S.p[pending] ? (
-                    getAmericanValidSides(S.p[pending], S.amBoard, S.anyStart, S.startD).map((side) => {
+                    getAmericanValidSides(
+                      S.p[pending],
+                      S.amBoard,
+                      S.amBoard?.root ? -1 : S.startD
+                    ).map((side) => {
                       const lbl =
                         side === 'left'
                           ? 'Left'
@@ -3418,11 +3641,19 @@ export default function DominoesModal({
                         Right · {botEnds[1]}
                       </button>
                     </>
-                  ) : (
-                    S.variant === 'american'
-                      ? Boolean(botAmEnds) && !hasAnyAmericanMove(S.p, S.amBoard, S.anyStart, S.startD)
-                      : Boolean(botEnds) && !S.p.some((t) => canPlayOriginal(t, S.chain, S.anyStart, S.startD))
-                  ) ? (
+                  ) : S.variant === 'american' ? (
+                    !hasAnyAmericanMove(S.p, S.amBoard, S.amBoard?.root ? -1 : S.startD) ? (
+                      !S.drewThisTurn && S.pile.length > 0 ? (
+                        <button type="button" className="d2-btn" onClick={botDraw}>
+                          {S.pile.length >= 2 ? 'Draw 2' : 'Draw 1'}
+                        </button>
+                      ) : (
+                        <button type="button" className="d2-btn" onClick={botPass}>
+                          Pass
+                        </button>
+                      )
+                    ) : null
+                  ) : Boolean(botEnds) && !S.p.some((t) => canPlayOriginal(t, S.chain, S.anyStart, S.startD)) ? (
                     S.pile.length ? (
                       <button type="button" className="d2-btn" onClick={botDraw}>
                         Draw
@@ -3458,8 +3689,7 @@ export default function DominoesModal({
                     getAmericanValidSides(
                       onlineState.myHand[onlinePending],
                       onlineState.amBoard,
-                      true,
-                      -1
+                      onlineState.amBoard?.root ? -1 : (onlineState.requiredDouble ?? -1)
                     ).map((side) => {
                       const lbl =
                         side === 'left'
@@ -3518,7 +3748,11 @@ export default function DominoesModal({
                         handleOnlineAction({ action: 'draw' });
                       }}
                     >
-                      Draw
+                      {onlineState.gameVariant === 'american'
+                        ? onlineState.pileCount >= 2
+                          ? 'Draw 2'
+                          : 'Draw 1'
+                        : 'Draw'}
                     </button>
                   ) : onlineState.canPass ? (
                     <button
@@ -3550,28 +3784,32 @@ export default function DominoesModal({
             onClick={() => setAmInfoOpen(false)}
           >
             <div className="flex items-center justify-between">
-              <div className="text-sm font-bold text-white">American Dominoes (5s)</div>
+              <div className="text-sm font-bold text-white">American Dominoes (71)</div>
               <span className="text-[11px] text-white/45">أمريكاني</span>
             </div>
             <div className="text-xs text-white/75 leading-relaxed space-y-2">
               <p>
-                <span className="text-white font-semibold">Multiples of 5:</span> After any move, if
-                the open board ends add up to a multiple of 5 (5, 10, 15, 20…), you score that
-                exact amount immediately.
+                <span className="text-white font-semibold">Opening &amp; 4 Sides:</span> 2–4 players,
+                7 tiles each. Open with a double (highest in Round 1, previous winner&apos;s double
+                afterward). All 4 sides of the opening double must be covered first before extending
+                any arm.
               </p>
               <p>
-                <span className="text-white font-semibold">4-Way Spinner:</span> The first double
-                played is the Spinner. Once both its left and right sides are played, Up &amp; Down
-                open up in 4 directions.
+                <span className="text-white font-semibold">Live Scoring (÷5):</span> Once all 4
+                sides are covered, sum the 4 open ends after each play. If the sum is a multiple of
+                5, you immediately score <span className="text-white font-semibold">sum ÷ 5</span>{' '}
+                (5→1, 10→2, 15→3, 20→4, 25→5). Doubles on an open tip count both halves (e.g. 5|5 =
+                10) and continue in 1 direction.
               </p>
               <p>
-                <span className="text-white font-semibold">Doubles on ends:</span> An open double
-                counts both halves (e.g. 6|6 = 12).
+                <span className="text-white font-semibold">Draw 2 &amp; Pass:</span> When you have
+                no play, draw 2 tiles at once (1 if only 1 left). If you still cannot play, pass.
               </p>
               <p>
-                <span className="text-white font-semibold">Round Win:</span> Empty your hand (or
-                lowest pips if blocked) to score the opponent&apos;s remaining pips rounded to the
-                nearest 5. First to target score wins!
+                <span className="text-white font-semibold">Round End &amp; Win (71):</span> No
+                round-win bonus. Loser(s) have their remaining hand pips rounded to the nearest 5
+                and divided by 5 deducted from their score (0 if under 5 pips, minimum score 0).
+                First to <span className="text-white font-semibold">71 points</span> wins!
               </p>
             </div>
             <div className="text-[11px] text-white/35 text-center pt-1">Tap anywhere to close</div>
