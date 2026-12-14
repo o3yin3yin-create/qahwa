@@ -6,7 +6,7 @@ export async function GET() {
   return new Response(
     JSON.stringify({
       ok: true,
-      service: 'qahwa',
+      service: 'ashra',
       storage: isRedisConfigured() ? 'upstash-redis' : 'local',
     }),
     {

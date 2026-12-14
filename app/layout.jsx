@@ -9,13 +9,13 @@ const changa = Changa({
 });
 
 export const metadata = {
-  title: 'Qahwa — قهوة | Classic Monochrome Tabletop Games',
+  title: 'Ashra — عشرة | Classic Monochrome Tabletop Games',
   description:
     'Minimal pure black & white web app for classic games: Skrew, Dominoes, Tawla, Basra, Chess, Checkers, and XO Infinity.',
-  applicationName: 'Qahwa',
+  applicationName: 'Ashra',
   appleWebApp: {
     capable: true,
-    title: 'Qahwa',
+    title: 'Ashra',
     statusBarStyle: 'black-translucent',
   },
 };
