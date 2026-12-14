@@ -27,37 +27,22 @@ export default function AppleIcon() {
           height="148"
           fill="none"
         >
-          <path
-            d="M24 20.5C23 18 25.5 16.3 24.5 13.5"
-            stroke="#FFFFFF"
-            strokeOpacity="0.68"
-            strokeWidth="2.8"
+          <rect x="17" y="9" width="30" height="46" rx="7" fill="#FFFFFF" />
+          <line
+            x1="21.5"
+            y1="32"
+            x2="42.5"
+            y2="32"
+            stroke="#000000"
+            strokeWidth="2.6"
             strokeLinecap="round"
           />
-          <path
-            d="M33 20.5C32 18 34.5 16.3 33.5 13.5"
-            stroke="#FFFFFF"
-            strokeOpacity="0.68"
-            strokeWidth="2.8"
-            strokeLinecap="round"
-          />
-          <path
-            d="M16 27.2C16 26.2 16.8 25.4 17.8 25.4H39.2C40.2 25.4 41 26.2 41 27.2V33.6C41 40.6 35.8 45.2 28.5 45.2C21.2 45.2 16 40.6 16 33.6V27.2Z"
-            fill="#FFFFFF"
-          />
-          <path
-            d="M40.5 29.2H43.8C46.9 29.2 49 31.3 49 34.3C49 37.3 46.9 39.4 43.8 39.4H39.6"
-            stroke="#FFFFFF"
-            strokeWidth="3.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M14.5 50.6H42.5"
-            stroke="#FFFFFF"
-            strokeWidth="3.4"
-            strokeLinecap="round"
-          />
+          <circle cx="25.5" cy="16.4" r="2.9" fill="#000000" />
+          <circle cx="38.5" cy="24.8" r="2.9" fill="#000000" />
+          <circle cx="25.5" cy="39.2" r="2.9" fill="#000000" />
+          <circle cx="38.5" cy="39.2" r="2.9" fill="#000000" />
+          <circle cx="25.5" cy="48.2" r="2.9" fill="#000000" />
+          <circle cx="38.5" cy="48.2" r="2.9" fill="#000000" />
         </svg>
       </div>
     ),

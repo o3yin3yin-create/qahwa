@@ -112,14 +112,22 @@ export async function POST(req) {
       if (!(await rateLimit(`domino-code-create:${actor.id}`, 15, 60_000))) {
         return json({ error: 'too_many_requests' }, 429, req);
       }
-      const scoringMode = body?.scoringMode === 'rounds5' ? 'rounds5' : 'points101';
+      const gameVariant = body?.gameVariant === 'american' ? 'american' : 'classic';
+      const scoringMode =
+        gameVariant === 'american'
+          ? body?.scoringMode === 'points150'
+            ? 'points150'
+            : 'points100'
+          : body?.scoringMode === 'rounds5'
+            ? 'rounds5'
+            : 'points101';
       const openHand = Boolean(body?.openHand);
       const room = createDominoCodeRoom(
         {
           ...actor,
           name: actor.name || (actor.isGuest ? 'Host' : actor.username || 'Host'),
         },
-        { scoringMode, openHand }
+        { gameVariant, scoringMode, openHand }
       );
       await persistDominoRoom(room);
       return json(
@@ -170,11 +178,27 @@ export async function POST(req) {
       const verifiedTargets = await resolveFriendTargets(me, usernames);
       if (!verifiedTargets.length) return json({ error: 'not_friends' }, 403, req);
 
-      const scoringMode = body?.scoringMode === 'rounds5' ? 'rounds5' : 'points101';
+      const gameVariant = body?.gameVariant === 'american' ? 'american' : 'classic';
+      const scoringMode =
+        gameVariant === 'american'
+          ? body?.scoringMode === 'points150'
+            ? 'points150'
+            : 'points100'
+          : body?.scoringMode === 'rounds5'
+            ? 'rounds5'
+            : 'points101';
       const openHand = Boolean(body?.openHand);
-      const room = createDominoRoom(me, verifiedTargets, { scoringMode, openHand });
+      const room = createDominoRoom(me, verifiedTargets, { gameVariant, scoringMode, openHand });
       await persistDominoRoom(room);
-      const modeTag = `${room.scoringMode === 'rounds5' ? '5 Rounds' : '101 pts'}${room.openHand ? ' · Open Hand' : ''}`;
+      const modeTag = `${gameVariant === 'american' ? 'American · ' : ''}${
+        room.scoringMode === 'rounds5'
+          ? '5 Rounds'
+          : room.scoringMode === 'points150'
+            ? '150 pts'
+            : room.scoringMode === 'points100'
+              ? '100 pts'
+              : '101 pts'
+      }${room.openHand ? ' · Open Hand' : ''}`;
 
       if (room.status === 'waiting') {
         await Promise.all(

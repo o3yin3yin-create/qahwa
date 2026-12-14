@@ -1,13 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
   <rect width="64" height="64" rx="15" fill="#000000" />
   <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="13.75" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5" />
-  <!-- Minimal rising steam -->
-  <path d="M24 20.5C23 18 25.5 16.3 24.5 13.5" stroke="#FFFFFF" stroke-opacity="0.68" stroke-width="2.8" stroke-linecap="round" />
-  <path d="M33 20.5C32 18 34.5 16.3 33.5 13.5" stroke="#FFFFFF" stroke-opacity="0.68" stroke-width="2.8" stroke-linecap="round" />
-  <!-- Finjan cup -->
-  <path d="M16 27.2C16 26.2 16.8 25.4 17.8 25.4H39.2C40.2 25.4 41 26.2 41 27.2V33.6C41 40.6 35.8 45.2 28.5 45.2C21.2 45.2 16 40.6 16 33.6V27.2Z" fill="#FFFFFF" />
-  <!-- Cup handle -->
-  <path d="M40.5 29.2H43.8C46.9 29.2 49 31.3 49 34.3C49 37.3 46.9 39.4 43.8 39.4H39.6" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
-  <!-- Saucer -->
-  <path d="M14.5 50.6H42.5" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" />
+  <!-- Minimal solid white domino tile (2 | 4) -->
+  <rect x="17" y="9" width="30" height="46" rx="7" fill="#FFFFFF" />
+  <line x1="21.5" y1="32" x2="42.5" y2="32" stroke="#000000" stroke-width="2.6" stroke-linecap="round" />
+  <!-- Top pips (2) -->
+  <circle cx="25.5" cy="16.4" r="2.9" fill="#000000" />
+  <circle cx="38.5" cy="24.8" r="2.9" fill="#000000" />
+  <!-- Bottom pips (4) -->
+  <circle cx="25.5" cy="39.2" r="2.9" fill="#000000" />
+  <circle cx="38.5" cy="39.2" r="2.9" fill="#000000" />
+  <circle cx="25.5" cy="48.2" r="2.9" fill="#000000" />
+  <circle cx="38.5" cy="48.2" r="2.9" fill="#000000" />
 </svg>
