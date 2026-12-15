@@ -16,7 +16,7 @@ export const metadata = {
   appleWebApp: {
     capable: true,
     title: '3shra',
-    statusBarStyle: 'black',
+    statusBarStyle: 'black-translucent',
   },
 };
 
@@ -25,6 +25,7 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  viewportFit: 'cover',
   themeColor: '#000000',
 };
 

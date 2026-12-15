@@ -2253,8 +2253,10 @@ export default function DominoesModal({
           -webkit-user-select: none;
           touch-action: manipulation;
           -webkit-font-smoothing: antialiased;
-          padding-top: calc(env(safe-area-inset-top, 0px) + 18px);
-          padding-bottom: env(safe-area-inset-bottom, 0px);
+          padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
+          padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+          padding-left: env(safe-area-inset-left, 0px);
+          padding-right: env(safe-area-inset-right, 0px);
         }
         .d2-root * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         #d2-top {

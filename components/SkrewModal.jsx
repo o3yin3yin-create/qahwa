@@ -1308,6 +1308,21 @@ export default function SkrewModal({
         : normalizeVariant(variant);
   const activeTheme = SKREW_THEMES[activeVariant];
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const bg = open ? activeTheme.surface : '#000000';
+    document.documentElement.style.backgroundColor = bg;
+    document.body.style.backgroundColor = bg;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', bg);
+    return () => {
+      document.documentElement.style.backgroundColor = '#000000';
+      document.body.style.backgroundColor = '#000000';
+      const m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute('content', '#000000');
+    };
+  }, [open, activeTheme.surface]);
+
   // Turn arrival pulse + tap-anywhere reveal guard (strictly above early return!)
   const isActiveTurnNow = open && screen === 'game' && view.status === 'playing' && view.isMyTurn;
   const isRevealWait = isActiveTurnNow && view.subPhase === 'reveal_wait';
