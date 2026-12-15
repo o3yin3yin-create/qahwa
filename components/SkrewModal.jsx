@@ -129,7 +129,7 @@ function createBotRound(prevScores, roundNumber, totalRounds, isAr, variant = 'c
     skrewCallerId: null,
     finalTurnsLeft: null,
     turnsPlayed: 0,
-    discardMatchLocked: true,
+    discardMatchLocked: false,
     lastRoundResults: null,
     matchOver: false,
     matchWinnerId: null,
@@ -1408,7 +1408,7 @@ export default function SkrewModal({
     }
 
     // 1. Basra matching throw (Option 3 of YOUR turn: ends turn! Right = -1 card, Wrong = take BOTH cards off table!)
-    if (basraThrowMode && view.isMyTurn && view.subPhase === 'choose' && !view.discardMatchLocked) {
+    if (basraThrowMode && view.isMyTurn && view.subPhase === 'choose' && view.topDiscard) {
       setBasraThrowMode(false);
       if (mode === 'online') {
         runCardFlights({
@@ -3223,7 +3223,6 @@ export default function SkrewModal({
               {view.isMyTurn &&
                 view.subPhase === 'choose' &&
                 !isAnimating &&
-                !view.discardMatchLocked &&
                 view.topDiscard && (
                   <button
                     type="button"
