@@ -1515,8 +1515,71 @@ export default function SkrewModal({
       return;
     }
 
-    // 3. Swap drawn card into this slot
+    // 3. Drawn card: Basra match against drawnCard OR swap drawn card into this slot
     if (view.subPhase === 'drawn') {
+      if (basraThrowMode && view.drawnCard) {
+        setBasraThrowMode(false);
+        if (mode === 'online') {
+          runCardFlights({
+            hideKeys: ['center', myKey],
+            items: [
+              { fromKey: 'center', toKey: 'discard', card: view.drawnCard, faceUp: true, size: 'md', endRot: -5 },
+              { fromKey: myKey, toKey: 'discard', faceUp: false, size: 'md', delay: 110 },
+            ],
+            onLand: () => sendOnlineAction({ action: 'match_drawn', slotIndex }),
+          });
+          return;
+        }
+
+        const prev = bRef.current;
+        const drawn = prev.drawnCard;
+        const hand = (prev.hands.me || []).slice();
+        if (!drawn || !hand[slotIndex]) return;
+
+        if (canBasraMatch(hand[slotIndex], drawn)) {
+          const removed = hand.splice(slotIndex, 1)[0];
+          const burned = removed.matchKey === '25' && drawn.matchKey === '0';
+          const nextState = advanceBotTurn({
+            ...prev,
+            drawnCard: null,
+            hands: { ...prev.hands, me: hand },
+            discard: [...prev.discard, { ...drawn, exposed: false }, { ...removed, exposed: false }],
+            discardMatchLocked: false,
+          });
+          triggerFeedback([30, 30, 50], 'capture');
+          showNote(
+            burned
+              ? isAr ? 'حرقت السكرو الأخضر بالأحمر! -1 كارت' : 'Red burned Green! -1 card'
+              : isAr ? 'بصرة صح! -1 كارت' : 'Basra match! -1 card'
+          );
+          runCardFlights({
+            hideKeys: ['center', myKey],
+            items: [
+              { fromKey: 'center', toKey: 'discard', card: drawn, faceUp: true, size: 'md', endRot: -6 },
+              { fromKey: myKey, toKey: 'discard', card: removed, faceUp: true, size: 'md', delay: 110, endRot: 7 },
+            ],
+            onLand: () => setB(nextState),
+          });
+        } else {
+          const meExposed = (prev.exposedPlayers || []).includes('me');
+          hand.push({ ...drawn, exposed: meExposed });
+          const nextState = advanceBotTurn({
+            ...prev,
+            drawnCard: null,
+            hands: { ...prev.hands, me: hand },
+            discardMatchLocked: false,
+          });
+          triggerFeedback(40, 'lose');
+          showNote(isAr ? 'بصرة غلط! خدت الورقتين' : 'Wrong match · Took both cards');
+          runCardFlights({
+            hideKeys: ['center'],
+            items: [{ fromKey: 'center', toKey: myKey, card: drawn, faceUp: true, size: 'md' }],
+            onLand: () => setB(nextState),
+          });
+        }
+        return;
+      }
+
       triggerFeedback(14, 'move');
       if (mode === 'online') {
         runCardFlights({
@@ -2284,7 +2347,7 @@ export default function SkrewModal({
     if (view.subPhase === 'boom_discard') {
       return isAr ? 'في انتظار باقي اللعيبة يبصّروا…' : 'Waiting for others to discard…';
     }
-    if (basraThrowMode) return isAr ? 'اختار الكارت المطابق للأرض' : 'Tap your matching card';
+    if (basraThrowMode) return isAr ? 'اختار الكارت المطابق من عندك' : 'Tap your matching card';
     if (!view.isMyTurn) {
       return botThinking
         ? isAr ? 'البوت بيفكر…' : 'Bot is thinking…'
@@ -3096,17 +3159,39 @@ export default function SkrewModal({
                         onInfoClick={openCardInfo}
                       />
                     </div>
-                    <button
-                      type="button"
-                      disabled={isAnimating}
-                      onClick={handleDiscardDrawn}
-                      className="q-pill-btn !h-9 !px-5 !text-xs disabled:opacity-40"
-                      style={{ background: activeTheme.accent, color: activeTheme.cardBg }}
-                    >
-                      {view.drawnCard.action
-                        ? isAr ? `ارمي وفعّل (${view.drawnCard.label})` : `Discard & Use (${view.drawnCard.label})`
-                        : isAr ? 'ارمي الكارت' : 'Discard Card'}
-                    </button>
+                    <div className="flex items-center justify-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={isAnimating}
+                        onClick={() => {
+                          setBasraThrowMode(false);
+                          handleDiscardDrawn();
+                        }}
+                        className="q-pill-btn !h-9 !px-5 !text-xs disabled:opacity-40"
+                        style={{ background: activeTheme.accent, color: activeTheme.cardBg }}
+                      >
+                        {view.drawnCard.action
+                          ? isAr ? `ارمي وفعّل (${view.drawnCard.label})` : `Discard & Use (${view.drawnCard.label})`
+                          : isAr ? 'ارمي الكارت' : 'Discard Card'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isAnimating}
+                        onClick={() => {
+                          setBasraThrowMode((v) => !v);
+                          triggerFeedback(10, 'tap');
+                        }}
+                        className="h-9 px-4 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40"
+                        style={
+                          basraThrowMode
+                            ? { background: activeTheme.accent, color: activeTheme.cardBg, borderColor: activeTheme.accent }
+                            : { background: 'rgba(0,0,0,0.72)', color: 'rgba(255,255,255,0.88)', borderColor: 'rgba(255,255,255,0.28)' }
+                        }
+                      >
+                        <Zap className="w-3.5 h-3.5" />
+                        <span>{basraThrowMode ? (isAr ? 'إلغاء' : 'Cancel') : isAr ? 'بصرة!' : 'Match!'}</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div
