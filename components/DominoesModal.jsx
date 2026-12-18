@@ -993,10 +993,26 @@ export default function DominoesModal({
             const take = Math.min(2, nextPile.length);
             const drawn = [];
             for (let k = 0; k < take; k++) drawn.push(nextPile.pop());
+            const nextC = [...prev.c, ...drawn];
+            const hasMove = hasAnyAmericanMove(nextC, prev.amBoard, reqD);
+
+            if (!hasMove) {
+              return {
+                ...prev,
+                c: nextC,
+                pile: nextPile,
+                drewThisTurn: true,
+                turn: 'p',
+                cDrew: false,
+                msg: 'Opponent drew 2 with no play',
+              };
+            }
+
             return {
               ...prev,
-              c: [...prev.c, ...drawn],
+              c: nextC,
               pile: nextPile,
+              drewThisTurn: true,
               cDrew: true,
               msg: take === 2 ? 'Opponent draws 2' : 'Opponent draws 1',
             };
@@ -1393,7 +1409,7 @@ export default function DominoesModal({
   };
 
   const botDraw = () => {
-    if (S.turn !== 'p' || !S.pile.length) return;
+    if (S.turn !== 'p' || !S.pile.length || S.drewThisTurn) return;
     triggerHaptic(12);
     setS((prev) => {
       if (!prev.pile.length) return prev;
@@ -1403,11 +1419,26 @@ export default function DominoesModal({
         const drawn = [];
         for (let k = 0; k < take; k++) drawn.push(nextPile.pop());
         const nextP = [...prev.p, ...drawn];
+        const reqD = prev.amBoard?.root ? -1 : prev.startD;
+        const hasMove = hasAnyAmericanMove(nextP, prev.amBoard, reqD);
+        if (!hasMove) {
+          return {
+            ...prev,
+            pile: nextPile,
+            p: nextP,
+            newPIdx: nextP.length - 1,
+            drewThisTurn: true,
+            turn: 'p',
+            cDrew: false,
+            msg: 'No play after drawing — press Pass',
+          };
+        }
         return {
           ...prev,
           pile: nextPile,
           p: nextP,
           newPIdx: nextP.length - 1,
+          drewThisTurn: true,
           msg: 'Your turn',
         };
       }
@@ -1964,6 +1995,9 @@ export default function DominoesModal({
       if (pending !== null) return 'Choose which end to play';
       const covered = getCoveredSideCount(S.amBoard);
       if (!canMove) {
+        if (S.drewThisTurn) {
+          return 'No play after drawing 2 — press Pass';
+        }
         if (S.pile.length > 0) {
           return S.pile.length >= 2 ? 'No matching tile — draw 2' : 'No matching tile — draw 1';
         }
@@ -3645,7 +3679,11 @@ export default function DominoesModal({
                     </>
                   ) : S.variant === 'american' ? (
                     !hasAnyAmericanMove(S.p, S.amBoard, S.amBoard?.root ? -1 : S.startD) ? (
-                      S.pile.length > 0 ? (
+                      S.drewThisTurn ? (
+                        <button type="button" className="d2-btn" onClick={botPass}>
+                          Pass
+                        </button>
+                      ) : S.pile.length > 0 ? (
                         <button type="button" className="d2-btn" onClick={botDraw}>
                           {S.pile.length >= 2 ? 'Draw 2' : 'Draw 1'}
                         </button>
@@ -3805,8 +3843,8 @@ export default function DominoesModal({
               </p>
               <p>
                 <span className="text-white font-semibold">Draw 2 &amp; Pass:</span> When you have
-                no play, keep drawing 2 tiles at a time (1 if only 1 left) until you can play or
-                the pile is empty, then pass.
+                no play, draw 2 tiles once (1 if only 1 is left). If the two new tiles do not
+                give you a play, pass immediately. You cannot draw another 2 in the same turn.
               </p>
               <p>
                 <span className="text-white font-semibold">Round End &amp; Win (71):</span> No
