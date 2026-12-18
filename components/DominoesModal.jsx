@@ -1453,6 +1453,16 @@ export default function DominoesModal({
     setPending(null);
     triggerHaptic(12);
     setS((prev) => {
+      if (prev.variant === 'american') {
+        const hasMove = hasAnyAmericanMove(
+          prev.p,
+          prev.amBoard,
+          prev.amBoard?.root ? -1 : prev.startD
+        );
+        if (hasMove) return prev;
+        if (prev.pile.length > 0 && !prev.drewThisTurn) return prev;
+      }
+
       const nextPasses = prev.passes + 1;
       if (nextPasses >= 2) {
         const isAm = prev.variant === 'american';
