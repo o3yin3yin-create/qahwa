@@ -9,7 +9,20 @@ import ChessModal from '@/components/ChessModal';
 import CheckersModal from '@/components/CheckersModal';
 import XoModal from '@/components/XoModal';
 import SkrewModal from '@/components/SkrewModal';
+import LudoModal from '@/components/LudoModal';
 import AccountModal from '@/components/AccountModal';
+
+function LudoIcon() {
+  return (
+    <svg viewBox="0 0 28 28" className="w-6 h-6" fill="none">
+      <circle cx="8.5" cy="8.5" r="3.5" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="19.5" cy="8.5" r="3.5" fill="currentColor" fillOpacity="0.88" />
+      <circle cx="8.5" cy="19.5" r="3.5" fill="currentColor" fillOpacity="0.4" />
+      <circle cx="19.5" cy="19.5" r="3.5" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M14 11.2 L14.9 13.1 L16.8 14 L14.9 14.9 L14 16.8 L13.1 14.9 L11.2 14 L13.1 13.1 Z" fill="currentColor" />
+    </svg>
+  );
+}
 
 function SkrewIcon() {
   return (
@@ -95,7 +108,8 @@ function XoIcon() {
 }
 
 const GAMES = [
-  { id: 'skrew', titleAr: 'سكرو', titleEn: 'Skrew', subAr: '2–6 · بوت · أونلاين', subEn: '2–6 · Bot · Online', Icon: SkrewIcon, wide: true },
+  { id: 'skrew', titleAr: 'سكرو', titleEn: 'Skrew', subAr: '2–6 · بوت · أونلاين', subEn: '2–6 · Bot · Online', Icon: SkrewIcon, wide: true, badge: '2–6' },
+  { id: 'ludo', titleAr: 'لودو', titleEn: 'Ludo', subAr: '2–8 · بوت · أونلاين', subEn: '2–8 · Bot · Online', Icon: LudoIcon, wide: true, badge: '2–8' },
   { id: 'domino', titleAr: 'الدومنة', titleEn: 'Dominoes', subAr: 'بوت · أونلاين', subEn: 'Bot · Online', Icon: DominoIcon },
   { id: 'tawla', titleAr: 'الطاولة', titleEn: 'Tawla', subAr: 'بوت · أونلاين', subEn: 'Bot · Online', Icon: TawlaIcon },
   { id: 'basra', titleAr: 'البصرة', titleEn: 'Basra', subAr: 'بوت · أونلاين', subEn: 'Bot · Online', Icon: BasraIcon },
@@ -106,6 +120,7 @@ const GAMES = [
 
 const GAME_NAMES = {
   skrew: { ar: 'سكرو', en: 'Skrew' },
+  ludo: { ar: 'لودو', en: 'Ludo' },
   domino: { ar: 'دومنة', en: 'Dominoes' },
   tawla: { ar: 'طاولة', en: 'Tawla' },
   basra: { ar: 'بصرة', en: 'Basra' },
@@ -418,7 +433,7 @@ export default function QahwaHomePage() {
                       </div>
                     </div>
                     <span className="text-xs text-white/30 group-hover:text-black/50 font-mono transition-colors">
-                      2–6
+                      {game.badge || '2–6'}
                     </span>
                   </>
                 ) : (
@@ -516,6 +531,16 @@ export default function QahwaHomePage() {
         friends={auth.friends}
         initialRoomId={activeGame === 'skrew' ? launchRoomId : null}
         initialJoinCode={activeGame === 'skrew' ? launchJoinCode : null}
+      />
+
+      <LudoModal
+        open={activeGame === 'ludo'}
+        onClose={closeActiveGame}
+        lang={lang}
+        isSignedIn={isSignedIn}
+        friends={auth.friends}
+        initialRoomId={activeGame === 'ludo' ? launchRoomId : null}
+        initialJoinCode={activeGame === 'ludo' ? launchJoinCode : null}
       />
 
       <DominoesModal

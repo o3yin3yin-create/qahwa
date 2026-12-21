@@ -987,8 +987,8 @@ export default function DominoesModal({
             }
           }
 
-          // Egyptian Americani draw: keep drawing 2 at a time until playable or pile is empty, then pass!
-          if (prev.pile.length > 0) {
+          // Egyptian Americani draw: draw 2 once per turn; if still no play, pass turn!
+          if (!prev.drewThisTurn && prev.pile.length > 0) {
             const nextPile = [...prev.pile];
             const take = Math.min(2, nextPile.length);
             const drawn = [];
@@ -1001,10 +1001,14 @@ export default function DominoesModal({
                 ...prev,
                 c: nextC,
                 pile: nextPile,
-                drewThisTurn: true,
+                drewThisTurn: false,
+                passes: 0,
                 turn: 'p',
-                cDrew: false,
-                msg: 'Opponent drew 2 with no play',
+                cDrew: true,
+                msg:
+                  take === 2
+                    ? 'Opponent drew 2 & passed — your turn'
+                    : 'Opponent drew 1 & passed — your turn',
               };
             }
 
@@ -1463,8 +1467,8 @@ export default function DominoesModal({
         if (prev.pile.length > 0 && !prev.drewThisTurn) return prev;
       }
 
-      const nextPasses = prev.passes + 1;
-      if (nextPasses >= 2) {
+      const nextPasses = prev.pile.length === 0 ? prev.passes + 1 : 0;
+      if (prev.pile.length === 0 && nextPasses >= 2) {
         const isAm = prev.variant === 'american';
         if (isAm) {
           const a = sumHand(prev.p);
