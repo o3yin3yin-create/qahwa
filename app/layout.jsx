@@ -1,5 +1,6 @@
 import { Changa } from 'next/font/google';
 import './globals.css';
+import SwRegister from '@/components/SwRegister';
 
 const changa = Changa({
   subsets: ['arabic', 'latin'],
@@ -13,6 +14,9 @@ export const metadata = {
   description:
     'Minimal pure black & white web app for classic games: Skrew, Dominoes, Tawla, Basra, Chess, Checkers, and XO Infinity.',
   applicationName: '3shra',
+  formatDetection: {
+    telephone: false,
+  },
   appleWebApp: {
     capable: true,
     title: '3shra',
@@ -34,6 +38,7 @@ export default function RootLayout({ children }) {
     <html lang="en" className={`dark bg-black text-white ${changa.variable}`}>
       <body className="bg-black text-white antialiased min-h-dvh selection:bg-white selection:text-black">
         {children}
+        <SwRegister />
       </body>
     </html>
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Hash, User, X } from 'lucide-react';
+import { Hash, User, WifiOff, X } from 'lucide-react';
 import DominoesModal from '@/components/DominoesModal';
 import TawlaModal from '@/components/TawlaModal';
 import BasraModal from '@/components/BasraModal';
@@ -126,9 +126,11 @@ export default function QahwaHomePage() {
   const [quickJoinBusy, setQuickJoinBusy] = useState(false);
 
   const [accountOpen, setAccountOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
   const [auth, setAuth] = useState({ user: null, friends: [], incoming: [], outgoing: [], invites: [] });
 
   const fetchAuth = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     try {
       const res = await fetch('/api/auth/me', { credentials: 'include' });
       if (res.ok) {
@@ -137,6 +139,22 @@ export default function QahwaHomePage() {
       }
     } catch {}
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncOnline = () => {
+      const offline = navigator.onLine === false;
+      setIsOffline(offline);
+      if (!offline) fetchAuth();
+    };
+    syncOnline();
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
+  }, [fetchAuth]);
 
   // Load lang, auth, and QR deep links (/?dominoCode=XXXX or /?joinGame=tawla&code=XXXX)
   useEffect(() => {
@@ -165,12 +183,12 @@ export default function QahwaHomePage() {
     }
   }, [fetchAuth]);
 
-  // Poll invites & incoming friend requests quietly when signed in
+  // Poll invites & incoming friend requests quietly when signed in & online
   useEffect(() => {
-    if (!auth.user) return;
+    if (!auth.user || isOffline) return;
     const t = setInterval(fetchAuth, 4500);
     return () => clearInterval(t);
-  }, [auth.user, fetchAuth]);
+  }, [auth.user, isOffline, fetchAuth]);
 
   const toggleLang = () => {
     const next = lang === 'ar' ? 'en' : 'ar';
@@ -201,6 +219,10 @@ export default function QahwaHomePage() {
     e.preventDefault();
     const clean = quickCodeInput.replace(/\D/g, '').slice(0, 4);
     if (clean.length !== 4 || quickJoinBusy) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setQuickJoinErr(isAr ? 'أنت أوفلاين — اللعب ضد البوت شغال أوفلاين' : 'You are offline — vs Bot works offline');
+      return;
+    }
     setQuickJoinBusy(true);
     setQuickJoinErr('');
     try {
@@ -274,9 +296,17 @@ export default function QahwaHomePage() {
       <div className="w-full max-w-[400px] flex flex-col gap-9">
         {/* Whisper-quiet top bar */}
         <header className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">
-            {isAr ? 'عشرة' : '3shra'}
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight">
+              {isAr ? 'عشرة' : '3shra'}
+            </h1>
+            {isOffline && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-white/15 bg-white/[0.05] text-[10px] font-semibold text-white/60">
+                <WifiOff className="w-2.5 h-2.5" />
+                <span>{isAr ? 'أوفلاين' : 'Offline'}</span>
+              </span>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             {/* Account button */}

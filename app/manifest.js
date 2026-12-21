@@ -4,8 +4,11 @@ export default function manifest() {
     short_name: '3shra',
     description:
       'Minimal pure black & white web app for classic games: Skrew, Dominoes, Tawla, Basra, Chess, Checkers, and XO Infinity.',
+    id: '/',
     start_url: '/',
+    scope: '/',
     display: 'standalone',
+    orientation: 'portrait',
     background_color: '#000000',
     theme_color: '#000000',
     icons: [
