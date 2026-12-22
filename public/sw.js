@@ -1,4 +1,4 @@
-const CACHE = '3shra-offline-v3';
+const CACHE = '3shra-offline-v4';
 const CORE = [
   '/',
   '/manifest.webmanifest',

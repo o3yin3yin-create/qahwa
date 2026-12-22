@@ -25,16 +25,41 @@ const DIE_PIPS = {
   6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
 };
 
+const randMs = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
 function DieFace({ value, rolling = false, accentHex = '#FFFFFF', size = 44 }) {
-  const pips = DIE_PIPS[value] || DIE_PIPS[5];
-  const isPlaceholder = !DIE_PIPS[value];
+  const [tumbleTick, setTumbleTick] = useState(0);
+  const [tumbleFace, setTumbleFace] = useState(value || 5);
+
+  useEffect(() => {
+    if (!rolling) return;
+    const iv = setInterval(() => {
+      setTumbleTick((t) => t + 1);
+      setTumbleFace(1 + Math.floor(Math.random() * 6));
+    }, 75);
+    return () => clearInterval(iv);
+  }, [rolling]);
+
+  const shownValue = rolling ? tumbleFace : value;
+  const pips = DIE_PIPS[shownValue] || DIE_PIPS[5];
+  const isPlaceholder = !rolling && !DIE_PIPS[value];
+  const tiltAngles = [-14, 12, -9, 10, -5, 7];
+  const scales = [1.1, 0.94, 1.07, 0.96, 1.04, 0.98];
+  const transform = rolling
+    ? `rotate(${tiltAngles[tumbleTick % tiltAngles.length]}deg) scale(${scales[tumbleTick % scales.length]})`
+    : 'rotate(0deg) scale(1)';
+
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 100 100"
-      className={rolling ? 'animate-spin' : 'transition-transform duration-200'}
-      style={{ animationDuration: rolling ? '260ms' : undefined }}
+      style={{
+        transform,
+        transition: rolling
+          ? 'transform 70ms ease-out'
+          : 'transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+      }}
     >
       <rect
         x="6"
@@ -86,8 +111,89 @@ function LudoBoardSvg({
   legalMoves = [],
   onSelectToken,
 }) {
+  const [renderTokens, setRenderTokens] = useState(tokens);
+  const [hoppingKey, setHoppingKey] = useState(null);
+  const prevTokensRef = useRef(tokens);
+  const animTimersRef = useRef([]);
+
+  useEffect(() => {
+    animTimersRef.current.forEach((id) => clearTimeout(id));
+    animTimersRef.current = [];
+
+    const prev = prevTokensRef.current;
+    prevTokensRef.current = tokens;
+
+    if (!prev || prev.length !== tokens?.length) {
+      setHoppingKey(null);
+      setRenderTokens(tokens);
+      return;
+    }
+
+    // Detect advancing token and any captured tokens
+    let mover = null;
+    const captured = [];
+    for (let s = 0; s < tokens.length; s++) {
+      const pArr = prev[s] || [];
+      const nArr = tokens[s] || [];
+      for (let t = 0; t < nArr.length; t++) {
+        const oldP = pArr[t];
+        const newP = nArr[t];
+        if (oldP === newP) continue;
+        if (newP > oldP) {
+          mover = { s, t, oldP, newP };
+        } else if (oldP >= 0 && newP === -1) {
+          captured.push({ s, t, oldP });
+        }
+      }
+    }
+
+    if (!mover) {
+      setHoppingKey(null);
+      setRenderTokens(tokens);
+      return;
+    }
+
+    const steps = [];
+    if (mover.oldP === -1) {
+      steps.push(mover.newP);
+    } else {
+      for (let p = mover.oldP + 1; p <= mover.newP; p++) {
+        steps.push(p);
+      }
+    }
+
+    const moverKey = `${mover.s}-${mover.t}`;
+    setHoppingKey(moverKey);
+
+    const STEP_MS = 155;
+    steps.forEach((stepProg, idx) => {
+      const isLast = idx === steps.length - 1;
+      const tid = setTimeout(() => {
+        const frame = tokens.map((arr) => arr.slice());
+        frame[mover.s][mover.t] = stepProg;
+        // Keep captured tokens in place until mover lands on their square
+        if (!isLast) {
+          for (const c of captured) {
+            frame[c.s][c.t] = c.oldP;
+          }
+        }
+        setRenderTokens(frame);
+        if (isLast) {
+          const endId = setTimeout(() => setHoppingKey(null), 160);
+          animTimersRef.current.push(endId);
+        }
+      }, idx * STEP_MS);
+      animTimersRef.current.push(tid);
+    });
+
+    return () => {
+      animTimersRef.current.forEach((id) => clearTimeout(id));
+      animTimersRef.current = [];
+    };
+  }, [tokens]);
+
   const geom = useMemo(() => buildBoardGeometry(playerCount), [playerCount]);
-  const placements = useMemo(() => computeTokenPlacements(geom, tokens), [geom, tokens]);
+  const placements = useMemo(() => computeTokenPlacements(geom, renderTokens), [geom, renderTokens]);
 
   const { spec, trackCells, homeCells, yards, goalTriangles, tokenRadius } = geom;
   const wings = spec.wings;
@@ -323,10 +429,11 @@ function LudoBoardSvg({
             <circle cx="300" cy="300" r="4" fill="rgba(255,255,255,0.55)" />
           </g>
 
-          {/* 5. Tokens (Smoothly animated across all coordinates) */}
+          {/* 5. Tokens (Step-by-step hopping across squares) */}
           {sortedPlacements.map((tok) => {
             const pal = wingColor(tok.wing);
             const isMovable = tok.seatIdx === mySeat && legalSet.has(tok.tokenIdx);
+            const isHopping = hoppingKey === `${tok.seatIdx}-${tok.tokenIdx}`;
             const isFinished = tok.progress >= spec.goalProgress;
             const r = isFinished ? tokenRadius * 0.84 : tokenRadius;
             const meta = playersMeta?.[tok.seatIdx];
@@ -335,8 +442,10 @@ function LudoBoardSvg({
               <g
                 key={`tok-${tok.seatIdx}-${tok.tokenIdx}`}
                 style={{
-                  transform: `translate(${tok.x}px, ${tok.y}px)`,
-                  transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  transform: `translate(${tok.x}px, ${tok.y}px) scale(${isHopping ? 1.2 : 1})`,
+                  transition: isHopping
+                    ? 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)'
+                    : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
                   cursor: isMovable ? 'pointer' : 'default',
                 }}
                 onClick={
@@ -621,7 +730,19 @@ export default function LudoModal({
     };
   }, [activeOnlineRoomId, isSignedIn, guest.id]);
 
-  // Pace online AI bots cleanly (host drives at 800ms, other humans fallback at 1750ms)
+  // Trigger tactile die tumble animation whenever an online roll arrives
+  const lastOnlineRollIdRef = useRef(null);
+  useEffect(() => {
+    const rollId = onlineState?.lastRoll?.id;
+    if (!open || playType !== 'online' || !rollId) return;
+    if (lastOnlineRollIdRef.current === rollId) return;
+    lastOnlineRollIdRef.current = rollId;
+    setRollingAnim(true);
+    const t = setTimeout(() => setRollingAnim(false), 420);
+    return () => clearTimeout(t);
+  }, [open, playType, onlineState?.lastRoll?.id]);
+
+  // Pace online AI bots with natural human-like timing (host drives at 1.25–1.85s, fallback at 2.4s)
   useEffect(() => {
     if (!open || playType !== 'online' || screen !== 'game' || !onlineState) return;
     if (onlineState.status !== 'playing') return;
@@ -629,7 +750,7 @@ export default function LudoModal({
     if (!turnPlayer?.isBot) return;
 
     const isHost = onlineState.hostId === onlineState.myId;
-    const delay = isHost ? 780 : 1750;
+    const delay = isHost ? randMs(1250, 1850) : 2400;
     const ver = onlineState.version;
     const rid = onlineState.id;
 
@@ -724,7 +845,7 @@ export default function LudoModal({
               banner: '',
             };
           });
-        }, 680);
+        }, 1050);
         return;
       }
 
@@ -736,7 +857,7 @@ export default function LudoModal({
         phase: 'move',
         banner: isAr ? `طلع ${die} — اختار قطعة` : `Rolled ${die} — tap a piece`,
       }));
-    }, 240);
+    }, 480);
   };
 
   const handleLocalHumanMove = (tokenIdx) => {
@@ -805,61 +926,88 @@ export default function LudoModal({
     const botLabel = isAr ? `بوت ${seat}` : `Bot ${seat}`;
 
     if (g.phase === 'roll') {
+      let rollEndTimer = null;
+      const thinkDelay = randMs(850, 1450);
+
+      const t = setTimeout(() => {
+        const cur0 = localRef.current;
+        if (cur0.status !== 'playing' || cur0.turnIndex !== seat || cur0.phase !== 'roll') return;
+
+        setRollingAnim(true);
+        rollEndTimer = setTimeout(() => {
+          setRollingAnim(false);
+          const cur = localRef.current;
+          if (cur.status !== 'playing' || cur.turnIndex !== seat || cur.phase !== 'roll') return;
+
+          const die = 1 + Math.floor(Math.random() * 6);
+          if (die === 6 && cur.sixCount + 1 >= 3) {
+            setLocalGame((prev) => ({
+              ...prev,
+              die: 6,
+              lastDie: 6,
+              sixCount: 0,
+              phase: 'no_moves',
+              banner: isAr
+                ? `${botLabel} جاب ٣ ستات — الدور اتنقل`
+                : `${botLabel} rolled three 6s`,
+            }));
+            return;
+          }
+
+          const nextSix = die === 6 ? cur.sixCount + 1 : 0;
+          const legal = getLegalLudoMoves(cur.tokens, seat, die, cur.mode);
+          if (legal.length === 0) {
+            setLocalGame((prev) => ({
+              ...prev,
+              die,
+              lastDie: die,
+              sixCount: 0,
+              phase: 'no_moves',
+              banner: isAr ? `${botLabel} جاب ${die} — مفيش نقلة` : `${botLabel} rolled ${die} — no move`,
+            }));
+            return;
+          }
+
+          setLocalGame((prev) => ({
+            ...prev,
+            die,
+            lastDie: die,
+            sixCount: nextSix,
+            phase: 'move',
+            banner: isAr ? `${botLabel} جاب ${die}` : `${botLabel} rolled ${die}`,
+          }));
+        }, 460);
+      }, thinkDelay);
+
+      return () => {
+        clearTimeout(t);
+        if (rollEndTimer) clearTimeout(rollEndTimer);
+      };
+    }
+
+    if (g.phase === 'no_moves') {
       const t = setTimeout(() => {
         const cur = localRef.current;
-        if (cur.status !== 'playing' || cur.turnIndex !== seat || cur.phase !== 'roll') return;
-
-        const die = 1 + Math.floor(Math.random() * 6);
-        if (die === 6 && cur.sixCount + 1 >= 3) {
-          const nextTurn = (seat + 1) % cur.playerCount;
-          setLocalGame((prev) => ({
-            ...prev,
-            die: null,
-            lastDie: 6,
-            sixCount: 0,
-            turnIndex: nextTurn,
-            phase: 'roll',
-            banner: isAr
-              ? `${botLabel} جاب ٣ ستات — الدور اتنقل`
-              : `${botLabel} rolled three 6s`,
-          }));
-          return;
-        }
-
-        const nextSix = die === 6 ? cur.sixCount + 1 : 0;
-        const legal = getLegalLudoMoves(cur.tokens, seat, die, cur.mode);
-        if (legal.length === 0) {
-          const nextTurn = (seat + 1) % cur.playerCount;
-          setLocalGame((prev) => ({
-            ...prev,
-            die: null,
-            lastDie: die,
-            sixCount: 0,
-            turnIndex: nextTurn,
-            phase: 'roll',
-            banner:
-              nextTurn === 0
-                ? isAr
-                  ? `${botLabel} جاب ${die} ومعلبش — دورك`
-                  : `${botLabel} rolled ${die} (no move) — your turn`
-                : `${botLabel} · ${die}`,
-          }));
-          return;
-        }
-
+        if (cur.status !== 'playing' || cur.turnIndex !== seat || cur.phase !== 'no_moves') return;
+        const nextTurn = (seat + 1) % cur.playerCount;
         setLocalGame((prev) => ({
           ...prev,
-          die,
-          lastDie: die,
-          sixCount: nextSix,
-          phase: 'move',
-          banner: isAr ? `${botLabel} جاب ${die}` : `${botLabel} rolled ${die}`,
+          die: null,
+          turnIndex: nextTurn,
+          phase: 'roll',
+          banner:
+            nextTurn === 0
+              ? isAr
+                ? 'دورك — ارمي الزهر'
+                : 'Your turn — roll the die'
+              : '',
         }));
-      }, 480);
+      }, 950);
       return () => clearTimeout(t);
     }
 
     if (g.phase === 'move') {
+      const moveDelay = randMs(850, 1400);
       const t = setTimeout(() => {
         const cur = localRef.current;
         if (cur.status !== 'playing' || cur.turnIndex !== seat || cur.phase !== 'move' || !cur.die) {
@@ -921,7 +1069,7 @@ export default function LudoModal({
                 : 'Your turn — roll the die'
               : '',
         }));
-      }, 520);
+      }, moveDelay);
       return () => clearTimeout(t);
     }
   }, [
